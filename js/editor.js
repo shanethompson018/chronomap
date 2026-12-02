@@ -568,10 +568,12 @@ window.Editor = (() => {
         h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', disabled: w.lat == null, title: 'Move the map to this place', onclick: () => { peekMap(); MapView.showPosition({ lat: w.lat, lng: w.lng }, 'pin'); } }, '🎯')));
     } else if (w && (w.kind === 'area' || w.kind === 'route')) {
       const has = !!(w.coords && w.coords.length);
+      const earlier = !has && w.kind === 'area' ? borderBefore(i) : null; // 28.3: a border change need not be drawn from nothing
       const fromPicture = (coords, rough) => { if (!draft) return; draft.facts[i].where = Object.assign({}, draft.facts[i].where, { kind: w.kind, coords, rough: w.kind === 'area' ? rough : [] }); render(); UI.toast('Outline drafted from the picture. Press Save to keep it.'); };
       parts.push(h('span', { class: 'muted' }, has ? `${w.coords.length} corners` : 'not drawn yet'),
         has ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Drag, add or delete corners and simplify; nothing changes until you press Done', onclick: () => startEdit(i, 'coords') }, w.kind === 'area' ? '✥ Edit border' : '✥ Edit route')) : null,
         h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: has ? 'Throw the outline away and click a new one' : 'Click the corners on the map', onclick: () => { App.showTab('map'); MapView.drawShape(w.kind === 'area' ? 'area' : 'path', [], coords => { if (!draft) return; const cur = draft.facts[i].where || {}; draft.facts[i].where = Object.assign({}, cur, { kind: w.kind, coords: coords.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]), rough: [] }); render(); }); } }, has ? '↺ Redraw' : '✏️ Draw on map')),
+        earlier ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: `Copy the outline of ${earlier.said} into this fact and open it, so only the corners that moved need dragging. That border stays as it was.`, onclick: () => startFromBorder(i, earlier.k) }, '⧉ Start from the border before this date')) : null,
         window.Overlay && Overlay.isActive() ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Click inside a tinted region of the overlaid picture; its outline becomes this shape', onclick: () => Overlay.fill(fromPicture) }, '⬚ Fill from picture')) : null,
         window.Overlay && Overlay.isActive() ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Click a drawn line on the overlaid picture; the app follows it', onclick: () => Overlay.trace(fromPicture) }, '〰 Trace from picture')) : null,
         h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', disabled: !(w.coords && w.coords.length), title: 'Move the map to this shape', onclick: () => { peekMap(); MapView.showPosition({ coords: w.coords }, w.kind === 'area' ? 'area' : 'path'); } }, '🎯')));
@@ -614,6 +616,29 @@ window.Editor = (() => {
       ww[key] = rough;
       render(); UI.toast('Outline updated in the editor. Press Save to keep it.');
     }, { rough: w[key] || [] });
+  }
+  // "Start from the border before this date" (28.3), for a border change added in the editor: the same idea as
+  // "Change border here" below, from the fact's side. The border this fact's own would follow is the latest outline
+  // of this marker dated on or before this fact's date (one with no date counts as the earliest); while this fact
+  // has no date yet, the latest outline there is. Returns { k, said } (its place in draft.facts, and its words).
+  function borderBefore(i) {
+    const dateOf = x => Facts.when(x).date, dayOf = x => { const d = dateOf(x); return d ? Dates.toDays(d) : null; };
+    const mine = dayOf(draft.facts[i]);
+    let best = null;
+    draft.facts.forEach((x, k) => {
+      if (k === i || !x.where || x.where.kind !== 'area' || !(x.where.coords && x.where.coords.length >= 3)) return;
+      const d = dayOf(x), v = d == null ? -Infinity : d;
+      if (mine != null && v > mine) return;
+      if (!best || v >= best.v) best = { k, v, date: dateOf(x) };
+    });
+    return best && { k: best.k, said: best.date ? `the border of ${Dates.formatInput(best.date)}` : 'the earlier border' };
+  }
+  function startFromBorder(i, k) {
+    const src = draft.facts[k]; if (!src || !src.where) return;
+    draft.facts[i].where = JSON.parse(JSON.stringify(src.where)); // the outline, its rough edges and its extent; the earlier fact keeps its own
+    render();
+    UI.toast('Border copied: drag the corners that moved, press Done, then Save');
+    startEdit(i, 'coords');
   }
   // "Change border here": copy the border in force at the slider's date into a new dated fact and open it for
   // editing, so only the corners that moved need dragging. The earlier border stays as it was.
