@@ -209,6 +209,10 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 
 ## js/editor.js
 
+- A border change from the earlier border, two ways into the same thing: `changeBorderHere(markerId)` (the
+  button in an area's information; makes a new fact dated at the slider) and, on a fact with an empty area
+  outline, `borderBefore(i)` / `startFromBorder(i, k)` (28.3). Both copy the whole `where` and call `startEdit`.
+  `normWhere` drops an area with no corners on saving, so the empty outline only ever exists in the draft.
 - Sections fold (`chronomap.editorSections`); facts show as summary lines until opened. Save keeps the editor
   open (a snapshot decides "unsaved"); the `calc…` fields are left out of that snapshot and kept on save.
 - A fact of a type whose roles carry date rules (27.1) gets `.fact-rules` after its roles in `renderFact`: the

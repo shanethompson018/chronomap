@@ -412,6 +412,9 @@ clearly marked mode, and reaches the marker only when you press **Done** and the
   the slider shows the one in force. Move the slider to the date of the change, press the button, and
   the border in force is copied into a new fact dated at the slider; you then drag only the corners that
   moved. The earlier border stays exactly as it was.
+* **Start from the border before this date** (in the marker editor): the same from the fact's side. On a
+  border fact that is "not drawn yet", it copies the outline of the latest earlier border into the fact
+  and opens it with its corners to drag. The earlier border stays as it was.
 * **Redraw** starts the outline again from nothing (click the corners); the old outline is replaced
   when you finish.
 

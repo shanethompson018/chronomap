@@ -55,7 +55,7 @@ cross items off as they land. We go through it one item at a time.
   after another", and a date that is not known placed after what it must follow) built 2 Dec 2026 ("Yes,
   build 28.2"); not checked on the Boox, not seen with his own data. Also in the section: his question
   on changing a border; the button "Change border here" already does it; 28.3 (the same from the marker
-  editor) offered, not decided.
+  editor: "Start from the border before this date") built 2 Dec 2026; not checked on the Boox.
 - **Section 27:** date rules on a fact type's roles ("Born, Father: not after 1 year after his Died").
   Proposed 27 Nov 2026 from his question. He chose "kept by the app" (27.0). 27.1 ("not before" and
   "not after" rules) built 27 Nov 2026; not checked on the Boox, not tried on his own data. 27.2
@@ -1552,7 +1552,7 @@ not after · 1 y · after · the Ends".
 
 27.2 and 27.3 are design-heavy (dating logic): a fresh session with the top model.
 
-## 28. "Where and when" with two journeys; changing a border (asked 28 Nov 2026; 28.1 built 28 Nov 2026; 28.2 built 2 Dec 2026; 28.3 proposed)
+## 28. "Where and when" with two journeys; changing a border (asked 28 Nov 2026; 28.1 built 28 Nov 2026; 28.2 and 28.3 built 2 Dec 2026)
 
 The user's words: "The where and when for Abram, Lot, & Sarai show at Haran(City) from beginning until
 Journey from Ur to Haran. Terah shows it correctly at Ur from beginning until Journey from Ur to Haran.
@@ -1602,9 +1602,26 @@ area, and in its information press "✥ Change border here". The border in force
 into a new dated border and opened with its corners to drag, add or delete; Done, then Save. The earlier
 border stays as it was (`changeBorderHere` in `js/editor.js`; not tried again today, read in the code).
 
-- [ ] **28.3 The same from the marker editor** (offered, not decided): on a new "Border changed" fact
-      that has no outline yet, a button "Start from the border before this date" beside "Draw", for
-      when he adds the fact in the editor instead of from the map.
+- [x] **28.3 The same from the marker editor. Built 2 Dec 2026** ("Yes, build 28.3"): on a new "Border
+      changed" fact that has no outline yet, a button "Start from the border before this date" beside
+      "Draw", for when he adds the fact in the editor instead of from the map.
+
+**28.3 as built, 2 Dec 2026.** In the marker editor, a fact whose place is "an area outline" and is "not
+drawn yet" shows **⧉ Start from the border before this date** beside **✏️ Draw on map**, when the marker
+has an earlier border to start from. Pressing it copies that border's outline (with its rough edges and
+its extent) into this fact and opens it on the map with its corners to drag, add or delete; Done, then
+Save. The earlier border is not touched. Which border: the latest one dated on or before this fact's
+date (one with no date counts as the earliest); while this fact has no date yet, the latest there is.
+The button's tooltip names it ("the border of 1 Jan 1750"). A fact dated before every border shows no
+button. A fact newly added keeps "no place" until "an area outline" is chosen in its place box, as
+before; the button shows from then on. `borderBefore(i)` and `startFromBorder(i, k)` in `js/editor.js`.
+
+Tested on the test copy with a `T-` area (removed afterwards): borders of 1700 and 1750 and four facts
+with no outline. The fact of 1760 offers the border of 1750, the fact of 1720 the border of 1700, the
+fact of 1690 none, the fact with no date the latest. Pressing it gives the fact the five corners of the
+1750 border and the map's Done and Cancel; the 1750 border is unchanged. At the tablet's width with
+E-ink on the button fits and nothing scrolls sideways. Not checked on the Boox; dragging the corners
+with a finger was not tried from here.
 
 **28.2 as built, 2 Dec 2026** ("Yes, build 28.2"; one commit). The plan as told to him before building:
 a rule the app keeps by itself, a better place for a date that is not known, and the later journey no
