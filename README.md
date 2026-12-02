@@ -495,10 +495,14 @@ a date you typed, and a fact with no date and no tie is left exactly as it is.
   half (a father may die before his child is born). "Also named" is let off, and so is any fact type
   ticked **may fall outside the lifetime of its marker** in Library → Fact types.
 * **Parent and child.** A child is not born before its parent.
+* **One journey after another.** For a traveller who makes both, a journey that sets out from the place
+  where another arrives does not set out before that arrival. It is not applied where the dates already
+  say otherwise, nor there and back, where the places do not tell which came first. It has its own tick
+  in Library → Time gaps.
 
 A date that already has a tie is narrowed by these and says so ("not after … Died (the lifetime rule)").
 Where dates carry wide ranges, the limits are also checked against the most likely dates alone, and what
-fails only there is listed as **The most likely dates are out of order**. The two rules are switched in
+fails only there is listed as **The most likely dates are out of order**. The three rules are switched in
 Library → Time gaps (a setting of each device).
 
 **Date rules of your own, on a role.** A role of a fact type can carry date rules that you write once

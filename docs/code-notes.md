@@ -85,8 +85,10 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   arrival, and their copy of the route move gets that date as its `dateEnd`. Starts are not judged by dates
   alone (28.1): `brings(k, j, T)` = journey k ends where j sets out and is not certainly later, so j gives T no
   start; `comesAfter(j, T)` = the journeys that follow j by place, whose moves do not count as "placed before
-  From". The dates compared elsewhere here are still the middles of windows (`when`), which can stand in the
-  wrong order: agenda 28.2. Move ids must not contain `|`
+  From". Both read `journeyOrder(d)` (28.2): the pairs a before b with `who` makes both; not against known
+  dates, not round a loop, not a journey and its longer one. `inLine(j, T)` = the journeys before or after j,
+  whose route copies are not "a place of their own" in the left-the-party test. The final sort breaks a tie on
+  one day by the order of the journeys; `Store.sortedMoves` is stable, so it keeps that order. Move ids must not contain `|`
   (map layers are keyed `markerId|moveId` and split on it).
 - Stops (19.1): when a journey has stops with an arrival to go by (`j.stops`; `when(stop)` gives the date or the
   middle of its window), each traveller's copy of the route move (id = the fact id) is **removed** and replaced
@@ -155,6 +157,16 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   `windowOf` blanks an end governed by one unless the slot is in `tiedKeys` (`quiet`). Settings `autoLife`,
   `autoKin` (`!== false` = on), ticked in Library → Time gaps, which then calls `Relations.solve()` and
   `Store.notify`.
+- One journey after another (28.2). `nextRels()` turns each pair of `Facts.journeyOrder` into a limit
+  `next|<m1>|<slot1>|<m2>|<slot2>` (slot2, the later journey's From, is not before slot1, the earlier one's
+  Until, or its From when its type has no Until); switch `settings.autoNext`. They are in `auto` and in `ties`
+  (so both journeys' dates show their windows) and `seqRels(next)` gives each such journey its own From ≤ Until.
+  `isNext(id)`; `isAuto` includes them; ids are read like `life|…` in `autoText` and `relEnds`.
+- Where a date that is not known is placed (28.2): at the end of `solveWindows`, a forward pass over all the
+  limits (`all`) moves each such date up to the place of what must come before it, capped at its own latest.
+  Known dates and dates no tie touches do not move. A place that differs from `Dates.midpoint(E, L)` goes into
+  `out` as `at` and `Store.applyWindows` writes it as `calcAt` / `calcEndAt` (in `CALC_KEYS` and the editor's
+  `CALC`); `Facts.when` reads it before the middle. Skipped when a window has closed or the limits loop.
 - Date rules on a role (27.1). `roleRels()` builds, on every run, one limit for each rule of a role, each fact
   of that type (not `noRules`) and each participant in that role: `from` = the participant's Begins or Ends
   (`spans()`, shared with `lifeRels`), `to` = the fact's From or Until, `part` and the signed length straight

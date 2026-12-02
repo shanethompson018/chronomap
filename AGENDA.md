@@ -51,9 +51,11 @@ cross items off as they land. We go through it one item at a time.
   are proposed, not decided.
 - **Section 28:** "Where and when" with two journeys whose dates are only windows. 28.1 (the start of a
   journey is judged by the places, not by made-up middle dates) built 28 Nov 2026; not checked on the
-  Boox, not seen with his own data (his export is asked for). 28.2 (the order of the rows when dates are
-  only windows) is proposed, design-heavy, not decided. Also in the section: his question on changing a
-  border; the button "Change border here" already does it; 28.3 (the same from the marker editor) offered.
+  Boox, not seen with his own data (his export is asked for). 28.2 (a rule the app keeps, "one journey
+  after another", and a date that is not known placed after what it must follow) built 2 Dec 2026 ("Yes,
+  build 28.2"); not checked on the Boox, not seen with his own data. Also in the section: his question
+  on changing a border; the button "Change border here" already does it; 28.3 (the same from the marker
+  editor) offered, not decided.
 - **Section 27:** date rules on a fact type's roles ("Born, Father: not after 1 year after his Died").
   Proposed 27 Nov 2026 from his question. He chose "kept by the app" (27.0). 27.1 ("not before" and
   "not after" rules) built 27 Nov 2026; not checked on the Boox, not tried on his own data. 27.2
@@ -1550,7 +1552,7 @@ not after · 1 y · after · the Ends".
 
 27.2 and 27.3 are design-heavy (dating logic): a fresh session with the top model.
 
-## 28. "Where and when" with two journeys; changing a border (asked 28 Nov 2026; 28.1 built 28 Nov 2026; 28.2 and 28.3 proposed)
+## 28. "Where and when" with two journeys; changing a border (asked 28 Nov 2026; 28.1 built 28 Nov 2026; 28.2 built 2 Dec 2026; 28.3 proposed)
 
 The user's words: "The where and when for Abram, Lot, & Sarai show at Haran(City) from beginning until
 Journey from Ur to Haran. Terah shows it correctly at Ur from beginning until Journey from Ur to Haran.
@@ -1571,7 +1573,7 @@ start at Ur. With typed dates in the right order it was always right, whatever t
       beginning", and nothing of the later journey can keep the first one from giving its start.
       `deriveJourneys` in `js/facts.js`, the starts: `brings(k, j, T)` and `comesAfter(j, T)`. A
       traveller who joins at a stop is judged as before.
-- [ ] **28.2 The order of the rows when dates are only windows** (design-heavy; his decision). After
+- [x] **28.2 The order of the rows when dates are only windows. Built 2 Dec 2026** (as built: below). After
       28.1 the rows can still stand in the wrong order (Canaan before Haran), because the order still
       comes from the middles. Seen on the test copy: with a limit he enters himself ("the second
       journey's From is not before the first journey's Until") and both windows closed at both ends, the
@@ -1603,3 +1605,48 @@ border stays as it was (`changeBorderHere` in `js/editor.js`; not tried again to
 - [ ] **28.3 The same from the marker editor** (offered, not decided): on a new "Border changed" fact
       that has no outline yet, a button "Start from the border before this date" beside "Draw", for
       when he adds the fact in the editor instead of from the map.
+
+**28.2 as built, 2 Dec 2026** ("Yes, build 28.2"; one commit). The plan as told to him before building:
+a rule the app keeps by itself, a better place for a date that is not known, and the later journey no
+longer mistaken for "left the party".
+
+* **"One journey after another", a rule the app keeps.** For a traveller who makes both, a journey that
+  sets out from the place where another arrives does not set out before that arrival: in P6 terms a
+  finish-to-start relationship from the first journey's Until to the second's From. It narrows both
+  journeys' windows the way a limit of his own would, and each journey's From is now held to its own
+  Until as well. It shows in the date boxes and in Conflicts as "(one journey after another)".
+* **Where the rule is not applied:** when the dates already known say the opposite for certain (the
+  first arrives after the second has set out: a way back); round a loop (there and back, three legs home
+  again), where the places do not tell which came first; between a journey and the longer one it is part
+  of; and for someone who leaves the first journey at a stop or joins the second at one.
+* **A tick in Library → Time gaps**, beside the lifetime rule and parent and child, on by default: "One
+  journey after another: a journey that sets out from the place where another arrives does not set out
+  before that arrival". A conflict the rule is part of says in "What to do" what it assumes and where it
+  is switched.
+* **A date that is not known is placed after what it must follow.** Such a date sits at the middle of
+  its window (or at its one known end) only to have an order on the map and in the lists. Now it is
+  moved up to what must come before it, never past its own latest, by a forward pass over all the
+  limits. The words shown do not change ("between …", "after …"). It applies to every date a tie
+  touches, not only journeys.
+* **Two journeys placed on the same day** keep the order of the journeys, and neither journey's route is
+  taken for a place of the traveller's own (which had read as "left the party" and dropped the arrival).
+
+Code: `Facts.journeyOrder(d)` (the pairs, and who makes both), used by `deriveJourneys` (starts, "left
+the party", the order on one day) and by `nextRels()` in `js/relations.js` (ids `next|<m1>|<slot1>|<m2>|
+<slot2>`, setting `autoNext`); the forward pass over the places is in `solveWindows`, written as
+`calcAt` / `calcEndAt` by `Store.applyWindows` and read by `Facts.when`.
+
+Tested on the test copy with `T-` records (all removed), two travellers, one on both journeys:
+
+* Both journeys with windows only, in both orders of the markers, with and without routes: Ur, on the
+  way, Haran, on the way, Canaan, in that order. The same with the second journey holding no dates at
+  all, with the same window on both, and with a third journey after the second.
+* Typed dates in order, there and back, one journey alone, a place of the traveller's own before the
+  first journey, someone who really leaves the first party, a first journey with a stop: as before.
+* Dates typed the other way round: no rule, no conflict, the dates decide.
+* A limit of his own that leaves the second journey no room: one conflict, which names both sides and
+  the rule. Unticking the rule clears it.
+* The tick fits at the tablet's width. Not checked on the Boox, and not seen with his own data.
+
+What it does not do: with the rule unticked, or round a loop, two journeys with windows only are still
+ordered by the middles of their windows.
