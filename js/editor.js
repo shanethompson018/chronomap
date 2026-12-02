@@ -9,7 +9,7 @@ window.Editor = (() => {
   let drawer, draft = null, id = null, isNew = false;
   let openFacts = new Set(); // fact ids whose full card is open (the rest show as one summary line)
   let savedSnapshot = '';    // the draft as last opened or saved, to know whether closing would lose anything
-  const CALC = ['calcMin', 'calcMax', 'calcEndMin', 'calcEndMax']; // windows worked out from ties: the solver's, not the editor's
+  const CALC = ['calcMin', 'calcMax', 'calcEndMin', 'calcEndMax', 'calcAt', 'calcEndAt']; // windows worked out from ties: the solver's, not the editor's
   const snapshot = () => JSON.stringify(draft, (k, v) => (CALC.includes(k) ? undefined : v));
   const isDirty = () => !!draft && snapshot() !== savedSnapshot;
   // An unsaved edit is kept in this browser as it is typed, so that it survives the app being stopped in the

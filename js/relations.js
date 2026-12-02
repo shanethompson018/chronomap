@@ -234,11 +234,13 @@ window.Relations = (() => {
   // arrives (Until). Each of those dates is not before the one before it, the way activities in sequence are in
   // P6. These limits are the journey's own, like a fact's from / until pair, but they always count, so a stop
   // with no date shows the window its neighbours leave it. Ids are 'seq|<markerId>|<slot>|<next slot>'.
-  function seqRels() {
+  function seqRels(next = []) {
     const out = [];
-    // a journey that is part of a longer one, or has a part, keeps its own From / Until in order as well
+    // a journey that is part of a longer one, or has a part, keeps its own From / Until in order as well; and so
+    // does one that comes before or after another journey (28.2)
     const linked = new Set();
     for (const m of Store.markers()) for (const f of m.facts || []) if (f.partOf) { linked.add(f.id); linked.add(f.partOf.factId); }
+    for (const r of next) for (const ref of [r.from, r.to]) linked.add(ref.slot.slice(5).replace(/:end$/, ''));
     for (const m of Store.markers()) for (const f of m.facts || []) {
       const t = Store.factType(f.typeId), stops = Store.stopsOf(f);
       if (!t || !t.journey || t.hasDate === false || !(stops.length || (linked.has(f.id) && t.hasEnd))) continue;
@@ -249,6 +251,20 @@ window.Relations = (() => {
     }
     return out;
   }
+  // One journey after another (28.2). For a traveller who makes both, a journey that sets out from the place where
+  // another arrives does not set out before that arrival: in P6 terms a finish-to-start relationship. Which pairs
+  // is Facts.journeyOrder's to say (not against dates already known, not round a loop). Like the order of a
+  // journey's stops these count as ties, so both journeys show the windows the order leaves them. Ids are
+  // 'next|<m1>|<slot1>|<m2>|<slot2>': slot2 (the later journey's From) is not before slot1 (the earlier one's
+  // arrival). Switch: settings.autoNext (Library, Time gaps).
+  function nextRels() {
+    if (Store.settings().autoNext === false) return [];
+    return Facts.journeyOrder({ markers: Store.markers(), factTypes: Store.factTypes() }).map(({ a, b }) => {
+      const s1 = 'fact:' + a.f.id + (a.t.hasEnd ? ':end' : ''), s2 = 'fact:' + b.f.id;
+      return { id: ['next', a.m.id, s1, b.m.id, s2].join('|'), from: { kind: 'marker', id: a.m.id, slot: s1 }, to: { kind: 'marker', id: b.m.id, slot: s2 }, part: 'min', years: 0, months: 0, days: 0 };
+    });
+  }
+  const isNext = id => /^next\|/.test(String(id));
   // A short journey marked "Part of" a longer one (fact.partOf) shares dates with it: Facts.partLinks says which
   // of its dates are the same moment as a date of the longer journey, and which must only fall inside it. "The
   // same moment" is two limits, one each way, so dates that disagree close a window and show as a conflict; the
@@ -320,17 +336,17 @@ window.Relations = (() => {
     const x = roleRule(id);
     return x ? `${Store.slotLabel(x.to)}: ${limitText(x.u.part, offOf(x.u), Store.slotLabel(x.from))} (${roleTag(x)})` : '';
   }
-  const isAuto = id => /^(seq|part|life|kin|role)\|/.test(String(id)); // a limit the app keeps by itself (not a tie the user made, so it cannot be overruled)
+  const isAuto = id => /^(seq|part|life|kin|role|next)\|/.test(String(id)); // a limit the app keeps by itself (not a tie the user made, so it cannot be overruled)
   const isLife = id => /^(life|kin)\|/.test(String(id));
   const isOwn = id => /^own\|/.test(String(id));
   // the words in front of one of the app's own limits in the conflicts panel
-  const autoLead = id => (isRole(id) ? 'A date rule of a fact type: ' : isPart(id) ? 'Part of a longer journey: ' : /^kin\|/.test(String(id)) ? 'Parent and child: ' : isLife(id) ? 'Within a lifetime: ' : 'The order of the journey: ');
+  const autoLead = id => (isNext(id) ? 'One journey after another: ' : isRole(id) ? 'A date rule of a fact type: ' : isPart(id) ? 'Part of a longer journey: ' : /^kin\|/.test(String(id)) ? 'Parent and child: ' : isLife(id) ? 'Within a lifetime: ' : 'The order of the journey: ');
   const isPart = id => /^part\|/.test(String(id));
   // "arriving at Haran is not before the journey's From"; for a part of a longer journey the two dates are named in full
   function autoText(id) {
     const p = String(id).split('|');
     if (p[0] === 'role') return roleText(id);
-    if (p[0] === 'life' || p[0] === 'kin') return `${Store.slotLabel({ kind: 'marker', id: p[3], slot: p[4] })} is not before ${Store.slotLabel({ kind: 'marker', id: p[1], slot: p[2] })}`;
+    if (p[0] === 'life' || p[0] === 'kin' || p[0] === 'next') return `${Store.slotLabel({ kind: 'marker', id: p[3], slot: p[4] })} is not before ${Store.slotLabel({ kind: 'marker', id: p[1], slot: p[2] })}`;
     if (p[0] === 'part') {
       const A = Store.slotLabel({ kind: 'marker', id: p[2], slot: p[3] }), B = Store.slotLabel({ kind: 'marker', id: p[4], slot: p[5] });
       return p[1] === 'same' ? `${B} and ${A} are the same moment` : `${B} is not before ${A}`;
@@ -339,8 +355,8 @@ window.Relations = (() => {
     return `${Store.slotShort({ kind: 'marker', id: mid, slot: b })} is not before ${Store.slotShort({ kind: 'marker', id: mid, slot: a })}`;
   }
   function windows(given, likely) {
-    const role = roleRels(), ties = given.concat(role); // a role's date rule counts as a tie on both its dates (27.1)
-    const auto = seqRels().concat(partRels(), role);
+    const role = roleRels(), next = nextRels(), ties = given.concat(role, next); // a role's date rule counts as a tie on both its dates (27.1); so does one journey after another (28.2)
+    const auto = seqRels(next).concat(partRels(), role, next);
     const rels = given.concat(ownRels(ties), auto, lifeRels(ties));
     const W = new Map();
     const node = k => { if (!W.has(k)) { const b = baseOf(k, likely); W.set(k, { E: b.min || '', L: b.max || '', eBy: null, lBy: null }); } return W.get(k); };
@@ -363,13 +379,13 @@ window.Relations = (() => {
       if (!moved) break;
       if (pass > cap) { looping = true; break; } // limits that chase each other round a loop and never settle
     }
-    return { W, looping, auto };
+    return { W, looping, auto, rels };
   }
   let winInfo = new Map(), softInfo = new Map(); // the windows of the first pass, and of the second (the dates in the date boxes alone)
   const closed = n => !!(n.E && n.L && D(n.E) > D(n.L, 1) && !Dates.sameDate(n.E, n.L));
   function solveWindows() {
     const rels = limitRels();
-    const { W, looping, auto } = windows(rels);
+    const { W, looping, auto, rels: all } = windows(rels);
     winInfo = W;
     const tied = new Set(rels.concat(auto).flatMap(r => [key(r.from), key(r.to)])); // dates that a tie really touches, the dates of a journey with stops, and both dates of a role's date rule
     tiedKeys = tied;
@@ -378,6 +394,34 @@ window.Relations = (() => {
       if (closed(n)) { n.conflict = true; shut.push([k, n]); continue; }
       // a date that is only in the picture through its own from / until pair shows nothing new
       if (tied.has(k)) out.set(k, { min: n.eBy ? n.E : '', max: n.lBy ? n.L : '' });
+    }
+    // Where a date that is not known is placed (28.2). Such a date sits at the middle of its window, or at its one
+    // known end, only to have an order on the map and in the lists. Two of those can stand the wrong way round
+    // though a limit says which comes first ("after 1790" placed before a date "between 1790 and 1830" that it must
+    // follow). So each is moved up to what must come before it, never past its own latest: a forward pass over
+    // the places, as over the early dates. A date that is known, or that no tie touches, stays where it is. Only
+    // a place that differs from the middle is written (calcAt / calcEndAt, by Store.applyWindows); the words
+    // shown for the date do not change.
+    if (!looping && !shut.length) {
+      const still = new Map(), P = new Map();
+      const typed = k => Store.slotTyped(Store.parseRefKey(k)) || { date: '' };
+      const isStill = k => { if (!still.has(k)) still.set(k, !tied.has(k) || (!Store.isUndetermined(Store.parseRefKey(k)) && !!typed(k).date)); return still.get(k); };
+      const middle = k => { const n = W.get(k); return Dates.midpoint(n.E, n.L) || ''; };
+      const place = k => { if (!P.has(k)) P.set(k, isStill(k) ? Store.slotValue(Store.parseRefKey(k)) : middle(k)); return P.get(k); };
+      for (let pass = 0; pass <= 12 + all.length * 4; pass++) {
+        let moved = false;
+        for (const r of all) {
+          const fwd = r.part === 'min', src = key(fwd ? r.from : r.to), dst = key(fwd ? r.to : r.from); // dst is not before src plus the length
+          if (isStill(dst)) continue;
+          const p = place(src); if (!p) continue;
+          let v = Dates.addOffset(p, fwd ? offOf(r) : neg(offOf(r)));
+          const L = W.get(dst).L; if (L && D(v) > D(L, 1)) v = L;
+          const cur = place(dst);
+          if (v && (!cur || D(v) > D(cur))) { P.set(dst, v); moved = true; }
+        }
+        if (!moved) break;
+      }
+      for (const [k, v] of P) { const o = out.get(k); if (o && v && !isStill(k) && v !== middle(k)) o.at = v; }
     }
     const list = shutEntries(shut, false);
     if (looping && !list.length) list.push({ key: 'win:loop', window: true, loop: true, rels: rels.map(r => r.id), slots: [] });
@@ -436,6 +480,10 @@ window.Relations = (() => {
       const x = roleRule(by.rel); if (!x) return '';
       const o = offOf(x.u);
       return `${by.back ? limitText(x.u.part === 'min' ? 'max' : 'min', neg(o), Store.slotLabel(x.to)) : limitText(x.u.part, o, Store.slotLabel(x.from))} (${roleTag(x)})`;
+    }
+    if (by && isNext(by.rel)) { // one journey after another (28.2)
+      const p = String(by.rel).split('|');
+      return `not ${by.back ? 'after' : 'before'} ${Store.slotLabel({ kind: 'marker', id: by.back ? p[3] : p[1], slot: by.back ? p[4] : p[2] })} (one journey after another)`;
     }
     if (by && isPart(by.rel)) { // a date shared with the journey this one is part of (or with a part of this one)
       const p = String(by.rel).split('|');
@@ -689,7 +737,7 @@ window.Relations = (() => {
     if (p[0] === 'own') return [mref(p[1], p[2]), mref(p[1], p[2] + ':end')];
     if (p[0] === 'seq') return [mref(p[1], p[2]), mref(p[1], p[3])];
     if (p[0] === 'part') return [mref(p[2], p[3]), mref(p[4], p[5])];
-    if (p[0] === 'life' || p[0] === 'kin') return [mref(p[1], p[2]), mref(p[3], p[4])];
+    if (p[0] === 'life' || p[0] === 'kin' || p[0] === 'next') return [mref(p[1], p[2]), mref(p[3], p[4])];
     if (p[0] === 'role') return [mref(p[4], p[5]), mref(p[6], p[7])];
     const r = Store.relation(rid);
     return r ? [r.from, r.to] : null;
@@ -767,9 +815,12 @@ window.Relations = (() => {
     if (!c.rels.length) return 'One of these dates was typed outside its own earliest or latest box. Correct the box in its marker.';
     if (c.rels.every(isOwn)) return 'Correct the From or the Until.' + tail;
     if (c.rels.some(isLife) && c.rels.every(r => isAuto(r) || isOwn(r))) return 'Correct the date that is wrong.' + tail + ' If the rule does not fit a kind of fact, tick "may fall outside the lifetime" on its fact type (Library → Fact types); the rules themselves are switched in Library → Time gaps.';
+    // 28.2: "one journey after another" is in it. It is the app's own, so say what it assumes and where it is switched.
+    const nx = c.rels.some(isNext) ? ' "One journey after another" is a rule the app keeps: for a traveller who makes both, a journey that sets out from the place where another arrives is taken to be the later of the two. If that does not hold here, untick it in Library → Time gaps.' : '';
+    if (nx && c.rels.every(r => isAuto(r) || isOwn(r))) return 'Correct the date that is out of order.' + tail + nx;
     if (c.rels.some(isPart)) return 'Correct a date, or clear the "Part of" box on the shorter journey. The app does not choose between them.' + tail;
     if (c.rels.every(isAuto)) return 'Correct the date that is out of order, or put the places in the order they were reached.' + tail;
-    return 'Either a date is wrong or a tie is. Correct the date, or press Edit tie or Overrule on the tie that does not hold.' + tail;
+    return 'Either a date is wrong or a tie is. Correct the date, or press Edit tie or Overrule on the tie that does not hold.' + tail + nx;
   }
 
   // ---------- conflicts panel ----------

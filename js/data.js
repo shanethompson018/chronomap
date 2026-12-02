@@ -129,7 +129,8 @@ window.DataTab = (() => {
         const tick = (k, text, title) => { const cb = h('input', { type: 'checkbox', checked: Store.settings()[k] !== false }); cb.addEventListener('change', () => { Store.setSetting(k, cb.checked); Relations.solve(); Store.notify({ type: 'relations' }); }); return h('label', { title, style: { display: 'flex', gap: '6px', alignItems: 'center', margin: '2px 0' } }, cb, text); };
         return h('div', { class: 'auto-rules' }, h('div', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, 'Checks the app keeps by itself (they report and narrow; they never change a date you typed):'),
           tick('autoLife', 'Lifetime rule: a marker\'s facts fall between its Begins and its Ends, and whoever takes part in a fact was alive for it', 'For a person: between Born and Died. A fact type can be let off in Library → Fact types.'),
-          tick('autoKin', 'A child is not born before its parent', 'From every "Parent of" tie.'));
+          tick('autoKin', 'A child is not born before its parent', 'From every "Parent of" tie.'),
+          tick('autoNext', 'One journey after another: a journey that sets out from the place where another arrives does not set out before that arrival', 'For a traveller who makes both journeys. Not applied where the dates already say otherwise, nor there and back, where the places do not tell which came first.'));
       })(),
       h('p', { class: 'hint' }, 'Fixed gaps between dates ("Seth\'s birth = Adam\'s birth + 130 y"). Pinned dates are the anchors; everything else is computed and moves with them. A relation that is overruled stays on record but is left out of the maths.'),
       table);

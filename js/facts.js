@@ -207,8 +207,10 @@ window.Facts = (() => {
   function when(f) {
     const lo = laterOf(f.dateMin, f.calcMin), hi = earlierOf(f.dateMax, f.calcMax);
     const loEnd = laterOf(f.dateEndMin, f.calcEndMin), hiEnd = earlierOf(f.dateEndMax, f.calcEndMax);
-    const date = f.date || Dates.midpoint(lo, hi) || '';
-    const dateEnd = f.dateEnd || Dates.midpoint(loEnd, hiEnd) || '';
+    // (calcAt / calcEndAt, 28.2: where the solver places a date that is not known when the middle of its window
+    // would put it before something it must follow)
+    const date = f.date || f.calcAt || Dates.midpoint(lo, hi) || '';
+    const dateEnd = f.dateEnd || f.calcEndAt || Dates.midpoint(loEnd, hiEnd) || '';
     return { date, min: lo || date, max: hi || date, dateEnd, endMin: loEnd || dateEnd, endMax: hiEnd || dateEnd,
       lo, hi, loEnd, hiEnd, known: !!f.date, knownEnd: !!f.dateEnd,
       approx: !!(lo && hi && lo !== hi), approxEnd: !!(loEnd && hiEnd && loEnd !== hiEnd) };
@@ -322,6 +324,45 @@ window.Facts = (() => {
   // cut into legs ("<factId>~leg0", "~leg1", …); the route marker's own move stays whole, so the line is drawn
   // for the whole journey. A stop with no arrived date or window places nobody; a stop with no left date lasts
   // until the next dated place. With no route drawn they stay at each place until they reach the next.
+  // ---------- one journey after another (28.1, 28.2) ----------
+  // For one traveller, a journey that sets out from the place where another of their journeys arrives comes after
+  // it. Returns the pairs [{ a, b, who }]: a before b, each { m, f, t } (marker, fact, fact type), `who` the ids
+  // of the travellers who make a to its end and b from its start ("leaves at" / "joins at" a stop takes one out).
+  // Not said:
+  //  * when the dates already known say the opposite for certain (a arrives after b has set out: a way back);
+  //  * round a loop (there and back, three legs home again), where the places do not tell which came first;
+  //  * between a journey and the longer one it is part of.
+  // Used by deriveJourneys below (which start is "from the beginning") and by Relations (the limit the app keeps).
+  function journeyOrder(d) {
+    const list = [];
+    for (const m of d.markers) for (const f of m.facts || []) {
+      const t = typeOf(d, f);
+      if (!t || !t.journey || t.hasDate === false || (!f.startAt && !f.endAt)) continue;
+      const toEnd = new Set(), fromStart = new Set();
+      if (m.kind === 'pin') { toEnd.add(m.id); fromStart.add(m.id); }
+      for (const p of f.participants || []) {
+        const r = t.roles.find(x => x.id === p.roleId); if (!r || !r.goes || !p.markerId) continue;
+        if (!p.leaveAt) toEnd.add(p.markerId);
+        if (!p.joinAt) fromStart.add(p.markerId);
+      }
+      list.push({ m, f, t, toEnd, fromStart });
+    }
+    const edges = [];
+    for (const a of list) for (const b of list) {
+      if (a === b || !a.f.endAt || a.f.endAt !== b.f.startAt) continue;
+      if ((a.f.partOf && a.f.partOf.factId === b.f.id) || (b.f.partOf && b.f.partOf.factId === a.f.id)) continue;
+      const who = new Set([...a.toEnd].filter(id => b.fromStart.has(id)));
+      if (!who.size) continue;
+      const arr = a.t.hasEnd ? (a.f.dateEndMin || a.f.dateEnd) : (a.f.dateMin || a.f.date), dep = b.f.dateMax || b.f.date; // what is known, not what limits worked out
+      if (arr && dep && Dates.toDays(arr) != null && Dates.toDays(dep, true) != null && Dates.toDays(arr) > Dates.toDays(dep, true)) continue;
+      edges.push({ a, b, who });
+    }
+    const next = new Map();
+    for (const e of edges) { if (!next.has(e.a)) next.set(e.a, []); next.get(e.a).push(e.b); }
+    const reaches = (from, to) => { const seen = new Set([from]), todo = [from]; while (todo.length) { const x = todo.pop(); for (const y of next.get(x) || []) { if (y === to) return true; if (!seen.has(y)) { seen.add(y); todo.push(y); } } } return false; };
+    return edges.filter(e => !reaches(e.b, e.a));
+  }
+
   function deriveJourneys(d, journeys) {
     const byId = new Map(d.markers.map(x => [x.id, x]));
     const dayOfMove = mv => (mv.date ? dayOf(mv.date) : null);
@@ -369,6 +410,21 @@ window.Facts = (() => {
         return true;
       });
     }
+    // Which of a traveller's journeys comes first is not read off the dates where the places say it (28.1): a date
+    // known only as a window is placed at its middle, and two middles can stand in the wrong order. Judged by
+    // them alone, the later journey gave its start "from the beginning", the first journey's own start was
+    // dropped, and the later journey's route could pass for the traveller leaving the first party.
+    const pairs = journeyOrder(d);
+    const brings = (k, j, T) => pairs.some(p => p.a.f === k.f && p.b.f === j.f && p.who.has(T.id)); // k brought T to where j sets out
+    const afterMemo = new Map();
+    const comesAfter = (j, T) => { // the journeys T makes after j, going by the places: their fact ids
+      const mk = j.f.id + '|' + T.id; if (afterMemo.has(mk)) return afterMemo.get(mk);
+      const seen = new Set(), todo = [j.f];
+      while (todo.length) { const a = todo.pop(); for (const p of pairs) if (p.a.f === a && p.who.has(T.id) && p.b.f !== j.f && !seen.has(p.b.f.id)) { seen.add(p.b.f.id); todo.push(p.b.f); } }
+      afterMemo.set(mk, seen); return seen;
+    };
+    // the journeys T makes before or after j: their routes are not places of T's own (which would read as "left the party")
+    const inLine = (j, T) => { const s = new Set(comesAfter(j, T)); for (const k of journeys) if (k !== j && comesAfter(k, T).has(j.f.id)) s.add(k.f.id); return s; };
     const touched = new Set();
     const give = (T, owner, mv) => { if (T.id !== owner.id) mv.sharedFrom = owner.id; T.moves.push(mv); touched.add(T); };
     // arrivals: judged against the places every marker has before any journey adds a start or an end
@@ -381,7 +437,7 @@ window.Facts = (() => {
           const { jp, lp } = j.span(T);
           const joined = jp < 0 ? null : j.stops.find(st => st.pos === jp);
           const since = jp < 0 ? j.from : joined ? dayOf(joined.sw.date) : null; // the day their own part of the journey begins
-          const left = j.arrDay == null ? null : snap.get(T.id).filter(mv => { if (mv.id === f.id) return false; const x = dayOfMove(mv); return x != null && x <= j.arrDay && (x === j.arrDay || (since != null && x > since)); })
+          const left = j.arrDay == null ? null : snap.get(T.id).filter(mv => { if (mv.id === f.id || inLine(j, T).has(mv.id)) return false; const x = dayOfMove(mv); return x != null && x <= j.arrDay && (x === j.arrDay || (since != null && x > since)); })
             .sort((a, b) => dayOfMove(a) - dayOfMove(b))[0];
           const rt = T.moves.find(mv => mv.id === f.id); // their copy of the fact's own place (the route), when it has one
           if (jp > lp) { if (rt) T.moves.splice(T.moves.indexOf(rt), 1); continue; } // "joins at" comes after "leaves at": the journey places them nowhere
@@ -415,7 +471,7 @@ window.Facts = (() => {
       if (!end || j.arrDay == null) continue;
       for (const T of j.travellers) {
         if (T.id === end.id) continue;
-        const left = snap.get(T.id).filter(mv => { if (mv.id === f.id) return false; const x = dayOfMove(mv); return x != null && x <= j.arrDay && (x === j.arrDay || (j.from != null && x > j.from)); })
+        const left = snap.get(T.id).filter(mv => { if (mv.id === f.id || inLine(j, T).has(mv.id)) return false; const x = dayOfMove(mv); return x != null && x <= j.arrDay && (x === j.arrDay || (j.from != null && x > j.from)); })
           .sort((a, b) => dayOfMove(a) - dayOfMove(b))[0];
         if (left) { // they left the party: the stay on the route stops when their own place begins
           const rt = T.moves.find(mv => mv.id === f.id);
@@ -428,19 +484,6 @@ window.Facts = (() => {
     }
     // starts: only for a traveller whom nothing else (an own place, another journey's arrival) places before From
     // Someone who joins at a stop starts from that stop instead, judged against the day the party arrives there.
-    // Which of a traveller's journeys comes first is not read off the dates where a place says it (28.1): a journey
-    // that ends where another sets out is the one that brought them there, unless it certainly arrives after the
-    // other has left (a way back). A date known only as a window is placed at its middle, and two middles can
-    // stand in the wrong order: judged by them alone, the later journey gave its start "from the beginning" and
-    // the first journey's own start was dropped.
-    const firstDay = a => { const s = a.min || a.date; return s ? dayOf(s) : null; }, lastDay = a => { const s = a.max || a.date; return s ? dayOf(s) : null; };
-    const brings = (k, j, T) => k !== j && k.travellers.includes(T) && k.span(T).lp === Infinity && !!k.f.endAt
-      && !(firstDay(k.arr) != null && lastDay(j.w) != null && firstDay(k.arr) > lastDay(j.w));
-    const comesAfter = (j, T) => { // the journeys this traveller makes after j, going by the places: their fact ids
-      const seen = new Set(), todo = [j];
-      while (todo.length) { const a = todo.pop(); for (const k of journeys) if (k !== j && !seen.has(k.f.id) && k.f.startAt === a.f.endAt && k.travellers.includes(T) && brings(a, k, T)) { seen.add(k.f.id); todo.push(k); } }
-      return seen;
-    };
     for (const j of journeys) {
       const { f, owner } = j, start = f.startAt && byId.get(f.startAt);
       for (const T of j.travellers) {
@@ -449,7 +492,7 @@ window.Facts = (() => {
         let at = start, pt = null, day = j.from;
         if (jp >= 0) { const st = j.stops.find(x => x.pos === jp); if (!st) continue; at = st.o; pt = st.o ? null : st.s; day = dayOf(st.sw.date); }
         if ((!at && !pt) || day == null || (at && T.id === at.id)) continue;
-        if (jp < 0 && at && journeys.some(k => k.f.endAt === at.id && brings(k, j, T))) continue; // another journey brought them to this start
+        if (jp < 0 && at && journeys.some(k => brings(k, j, T))) continue; // another journey brought them to this start
         const later = comesAfter(j, T);
         const placed = T.moves.some(mv => { if (mv.id === f.id || mv.journeyOf === f.id || later.has(mv.id) || later.has(mv.journeyOf)) return false; const x = dayOfMove(mv); return !mv.date || (x != null && x <= day); });
         if (placed) continue;
@@ -457,7 +500,13 @@ window.Facts = (() => {
           at ? { atMarkerId: at.id, label: at.name } : { lat: pt.at.lat, lng: pt.at.lng, label: pt.label || '' }));
       }
     }
-    for (const o of touched) o.moves.sort((a, b) => (dayOf(a.date) ?? -Infinity) - (dayOf(b.date) ?? -Infinity));
+    // (two journeys placed at the same moment: their moves stand in the order of the journeys, 28.2)
+    const jOf = mv => mv.journeyOf || (byFact.has(mv.id) ? mv.id : null);
+    for (const o of touched) o.moves.sort((a, b) => {
+      const c = (dayOf(a.date) ?? -Infinity) - (dayOf(b.date) ?? -Infinity); if (c) return c;
+      const ja = jOf(a), jb = jOf(b); if (!ja || !jb || ja === jb || !byFact.has(ja) || !byFact.has(jb)) return 0;
+      return comesAfter(byFact.get(ja), o).has(jb) ? -1 : comesAfter(byFact.get(jb), o).has(ja) ? 1 : 0;
+    });
     return covered;
   }
 
@@ -563,5 +612,5 @@ window.Facts = (() => {
     return key ? DEFAULTS_BY_CATEGORY[key] : [];
   }
 
-  return { ensureSeeds, migrateV2, derive, partLinks, when, whenText, whenLabel, factLabel, defaultTypeIdsFor, sexOf, siblingWord, defaultMirrorWord, mirrorWordFor, TIE_DEFAULTS };
+  return { ensureSeeds, migrateV2, derive, partLinks, journeyOrder, when, whenText, whenLabel, factLabel, defaultTypeIdsFor, sexOf, siblingWord, defaultMirrorWord, mirrorWordFor, TIE_DEFAULTS };
 })();

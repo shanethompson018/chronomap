@@ -126,7 +126,7 @@ window.Store = (() => {
   // same calculated ends, so everything that works on a fact's dates works on a stop's. kind 'pass': a place the
   // journey goes by, with no dates and no stay.
   const DATE_KEYS = ['date', 'dateMin', 'dateMax', 'dateEnd', 'dateEndMin', 'dateEndMax'];
-  const CALC_KEYS = ['calcMin', 'calcMax', 'calcEndMin', 'calcEndMax'];
+  const CALC_KEYS = ['calcMin', 'calcMax', 'calcEndMin', 'calcEndMax', 'calcAt', 'calcEndAt'];
   function normStop(s) {
     if (!s || !s.at) return null;
     const num = v => v != null && v !== '' && !isNaN(+v);
@@ -763,10 +763,11 @@ window.Store = (() => {
       for (const fact of o.facts || []) for (const f of [fact, ...stopsOf(fact)]) { // a fact's dates, then each of its stops'
         for (const isEnd of [false, true]) {
           const w = map.get(refKey(factRef(o.id, f.id, isEnd))) || { min: '', max: '' };
-          const kMin = isEnd ? 'calcEndMin' : 'calcMin', kMax = isEnd ? 'calcEndMax' : 'calcMax';
-          if ((f[kMin] || '') === (w.min || '') && (f[kMax] || '') === (w.max || '')) continue;
+          const kMin = isEnd ? 'calcEndMin' : 'calcMin', kMax = isEnd ? 'calcEndMax' : 'calcMax', kAt = isEnd ? 'calcEndAt' : 'calcAt'; // (at: where a date that is not known is placed, 28.2)
+          if ((f[kMin] || '') === (w.min || '') && (f[kMax] || '') === (w.max || '') && (f[kAt] || '') === (w.at || '')) continue;
           if (w.min) f[kMin] = w.min; else delete f[kMin];
           if (w.max) f[kMax] = w.max; else delete f[kMax];
+          if (w.at) f[kAt] = w.at; else delete f[kAt];
           changed = true;
         }
       }
