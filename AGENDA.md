@@ -56,9 +56,9 @@ cross items off as they land. We go through it one item at a time.
   build 28.2"); not checked on the Boox, not seen with his own data. Also in the section: his question
   on changing a border; the button "Change border here" already does it; 28.3 (the same from the marker
   editor: "Start from the border before this date") built 2 Dec 2026; not checked on the Boox.
-- **Section 29:** placing on top of what is already on the map (29.1, built 5 Dec 2026; not checked on
-  the Boox). 29.2, a marker whose Begins is only "before …" is hidden on the map until that date (found
-  5 Dec 2026 from his question about Sarai): explained to him, a correction offered, not built.
+- **Section 29:** placing on top of what is already on the map (29.1), and a marker whose Begins is only
+  "before …" no longer hidden on the map until that date (29.2, from his question about Sarai). Both
+  built 5 Dec 2026; not checked on the Boox, not seen with his own data.
 - **Section 27:** date rules on a fact type's roles ("Born, Father: not after 1 year after his Died").
   Proposed 27 Nov 2026 from his question. He chose "kept by the app" (27.0). 27.1 ("not before" and
   "not after" rules) built 27 Nov 2026; not checked on the Boox, not tried on his own data. 27.2
@@ -1671,7 +1671,7 @@ Tested on the test copy with `T-` records (all removed), two travellers, one on 
 What it does not do: with the rule unticked, or round a loop, two journeys with windows only are still
 ordered by the middles of their windows.
 
-## 29. Placing on top of what is already on the map; Sarai missing from the map (asked 5 Dec 2026; 29.1 built 5 Dec 2026; 29.2 offered)
+## 29. Placing on top of what is already on the map; Sarai missing from the map (asked 5 Dec 2026; 29.1 and 29.2 built 5 Dec 2026)
 
 - [x] **29.1 A point, route or area can be placed where another already is. Built 5 Dec 2026.** He: "If I
       try to place a point (even for routes, & areas) if there is another point, route, or area it blocks
@@ -1684,7 +1684,8 @@ ordered by the middles of their windows.
       pin, inside an area and on a line, before (bubble opens, nothing placed) and after (placed at that
       spot); a route drawn through all three; a pin moved onto another pin; corners and + marks while
       editing; bubbles open again afterwards. Not checked on the Boox.
-- [ ] **29.2 A marker whose Begins is only "before …" is hidden until that date.** He: "Sarai isn't
+- [x] **29.2 A marker whose Begins is only "before …" is hidden until that date. Built 5 Dec 2026**
+      ("Yes, fix it"). He: "Sarai isn't
       showing on the map. Why?" From his backup of 5 Dec 2026 (read only): Sarai's Born has no date and
       no Father or Mother; the app works out only a latest for it, "before 10 Feb 1821 BC" (it shows
       because his tie "Sarai · Married is not before Sarai · Born" touches it; where the 1821 BC comes from was
@@ -1696,4 +1697,16 @@ ordered by the middles of their windows.
       fact, a tie, or a date in the earliest box). Offered as a change to the app: a Begins with no
       earliest does not hide the marker before its latest (shown at the reduced strength of an
       approximate date), and the same for an Ends that is only "after …", which today removes the marker
-      at that date. Not built; his word is needed.
+      at that date.
+      **As built:** a Begins that is not known and has no earliest shows the marker before its latest at
+      60% (the strength of an approximate date with no most likely value; the left list says "on map ?")
+      and at full strength from that date on. An Ends that is not known and has no latest keeps the marker
+      after its earliest, at 60%. A marker located at such a marker follows it. Nothing else changes: a
+      Begins with both ends, a typed date, or only "after …" is drawn as before, and the words shown are
+      the same. In his backup this touches Sarai, and Eve ("before 3874 BC"), who has no place yet.
+      Tested on the test copy with `T-` records (all removed) at the PC size and the tablet size (E-ink
+      on): born "before 1 Jan 1750" was "not at this time" in 1720 before the change and is "on map ?"
+      after it, "on map" from 1750; died "after 1 Jan 1800" stays "on map ?" in 1850; a marker located at
+      the first one follows it; a birth with both ends and one with typed dates are unchanged. Not
+      checked on the Boox. Not seen with his own data: Sarai should now show along her journeys, fainter
+      than Abram and Lot until her birth has an earliest.

@@ -261,6 +261,12 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 
 - Layers are keyed `markerId|moveId` with a `primary` map. Presence and location weights fade approximate dates
   (50 / 75 / 100; 60 flat; two copies while windows overlap).
+- `presence(m, t)` and open ends (29.2). `Facts.when` gives a date with one end only as that end for all three
+  of date, min and max, so a Begins known only as "before X" looked like "began on X" and the marker was hidden
+  before X. `Facts.derive` now sets `m.startOpen` (Begins not known, no `lo`) and `m.endOpen` (Ends not known,
+  no `hi`), absent when not so; a birth taken from a parent's mirror carries `open` for the same. `presence`
+  then gives 0.6 on the open side instead of 0, and `Store.visibleAt` does not rule the marker out there. The
+  same one-end collapse still holds for a move's dates (`locationsAt`) and for ties; not changed.
 - Pins inside an area (`geo.inside`): `insideLayout()` spaces the rings from the room the outline gives:
   `clearance()` = pixels from the pins' centre to the nearest edge of the outline (the extent when there is
   one), less `PIN_R` 17, shared between the rings (`FAN_STEP` 36 down to `FAN_MIN` 18). Below that

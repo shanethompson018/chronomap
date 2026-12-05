@@ -490,7 +490,9 @@ earliest of the "not after" limits governs the latest end. A typed Earliest or L
 limit. A date with limits and no date of its own shows as its window, "between 2156 BC and 2029 BC", or
 "after…" / "before…" when only one end is bounded. No date is invented for it: the map shows it across
 the window at the reduced strength used for approximate dates, and the Timeline gives it a row of its
-own labelled with the window.
+own labelled with the window. A marker whose Begins is only "before…" is on the map before that date
+too, at the reduced strength (the left list shows "on map ?"), since nothing says it had not begun; one
+whose Ends is only "after…" stays on the map after that date in the same way.
 
 **Checks the app keeps by itself.** Three rules need no entry. They report and narrow; they never change
 a date you typed, and a fact with no date and no tie is left exactly as it is.
