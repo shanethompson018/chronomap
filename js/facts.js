@@ -258,7 +258,13 @@ window.Facts = (() => {
       m.end = e ? (endVal(e) || '') : '';
       m.endMin = e ? (endRange(e).min || '') : ''; m.endMax = e ? (endRange(e).max || '') : '';
       m.endLabel = e ? factLabel(d, e) : '';
-      { const ew = e && W.get(e.id), eu = !!(e && (typeOf(d, e) || {}).hasEnd && ew.dateEnd); m.endKnown = e ? (eu ? ew.knownEnd : ew.known) : true; m.endWhen = e ? (eu ? said2(ew) : said1(ew)) : ''; }
+      { const ew = e && W.get(e.id), eu = !!(e && (typeOf(d, e) || {}).hasEnd && ew.dateEnd); m.endKnown = e ? (eu ? ew.knownEnd : ew.known) : true; m.endWhen = e ? (eu ? said2(ew) : said1(ew)) : '';
+        // 29.2: a Begins that is not known and has no earliest ("before …") does not say when the marker began, and
+        // an Ends that is not known and has no latest ("after …") does not say when it ended. start / end then hold
+        // the one date there is, and these flags tell the map (presence, Store.visibleAt) that the marker may be
+        // there on the open side of that date. Absent when not so.
+        if (b && m.start && !W.get(b.id).known && !W.get(b.id).lo) m.startOpen = true; else delete m.startOpen;
+        if (e && m.end && !m.endKnown && !(eu ? ew.hiEnd : ew.hi)) m.endOpen = true; else delete m.endOpen; }
       m.moves = [];
       for (const f of facts) {
         const t = typeOf(d, f);
@@ -584,6 +590,7 @@ window.Facts = (() => {
             birth: tieName.get(r.tieTypeId) === 'parent of' && r.direction !== 'other-to-this', // the owner is the parent: this is the child's birth
             date: w.date || '', dateMin: w.min || '', dateMax: w.max || '', dateEnd: t.hasEnd ? (w.dateEnd || '') : '', dateEndMin: t.hasEnd ? (w.endMin || '') : '', dateEndMax: t.hasEnd ? (w.endMax || '') : '',
             when: whenLabel(w, !!t.hasEnd), known: w.known, // the date in words (a window when no date is known)
+            open: !w.known && !w.lo,                        // not known and no earliest: only "before …" (29.2)
             startAt: t.journey ? f.startAt || null : null, endAt: t.journey ? f.endAt || null : null, // a journey's start and end place
             stops: t.journey && f.stops ? f.stops : null,                                              // and the places along its way
             joinAt: t.journey && p.joinAt || null, leaveAt: t.journey && p.leaveAt || null,            // the part of it this marker makes (stop ids)
@@ -602,6 +609,7 @@ window.Facts = (() => {
       const b = births[0];
       m.start = b.date; m.startMin = b.dateMin || b.date; m.startMax = b.dateMax || b.date;
       m.startLabel = 'Born'; m.startFrom = b.markerId; m.startKnown = b.known !== false; m.startWhen = b.when || '';
+      if (b.open) m.startOpen = true;
     }
   }
 

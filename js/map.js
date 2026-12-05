@@ -237,8 +237,14 @@ window.MapView = (() => {
   function presence(m, t) {
     if (t == null) return 1;
     let p = 1;
-    if (m.start) p *= weightIn(t, dayRange(m.startMin || m.start, m.startMin && m.startMin !== m.startMax ? m.start : '', m.startMax || m.start));
-    if (m.end) p *= weightOut(t, dayRange(m.endMin || m.end, m.endMin && m.endMin !== m.endMax ? m.end : '', m.endMax || m.end));
+    // 29.2: a Begins known only as "before …" (startOpen) does not hide the marker before that date, and an Ends
+    // known only as "after …" (endOpen) does not remove it after: on the open side it is shown at the strength of
+    // an approximate date with no most likely value (60%).
+    const day = (s, end) => { const d = Dates.toDays(s, end); return d == null ? null : d; };
+    if (m.start && m.startOpen) { const hi = day(m.startMax || m.start, true); if (hi != null && t < hi) p *= 0.6; }
+    else if (m.start) p *= weightIn(t, dayRange(m.startMin || m.start, m.startMin && m.startMin !== m.startMax ? m.start : '', m.startMax || m.start));
+    if (m.end && m.endOpen) { const lo = day(m.endMin || m.end); if (lo != null && t > lo) p *= 0.6; }
+    else if (m.end) p *= weightOut(t, dayRange(m.endMin || m.end, m.endMin && m.endMin !== m.endMax ? m.end : '', m.endMax || m.end));
     return p;
   }
   // Every location of a marker that could be current at t, each with a weight (0..1). Undated locations count

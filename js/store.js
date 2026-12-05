@@ -307,9 +307,9 @@ window.Store = (() => {
   function visibleAt(m, t) {
     if (t == null) return true;
     const s = m.start ? Dates.toDays(m.start) : null;
-    if (s != null && t < s) return false;
+    if (s != null && t < s && !m.startOpen) return false; // (startOpen / endOpen, 29.2: only "before …" / "after …", so not ruled out)
     const e = m.end ? Dates.toDays(m.end, true) : null;
-    if (e != null && t > e) return false;
+    if (e != null && t > e && !m.endOpen) return false;
     return true;
   }
   function linkActiveAt(l, t) {
