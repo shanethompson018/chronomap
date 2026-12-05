@@ -710,6 +710,7 @@ window.MapView = (() => {
   // ---------- pick / draw modes ----------
   function banner(text, buttons) {
     const b = $('map-banner'); b.innerHTML = ''; b.classList.remove('hidden');
+    map.closePopup(); // an information bubble left open would cover the spot to be clicked
     b.append(UI.h('span', {}, text));
     for (const { label, fn } of buttons) b.append(UI.h('button', { onclick: fn }, label));
     if (window.Editor) Editor.park(); // the editor is a full-screen view: it steps aside while the map is in use…
