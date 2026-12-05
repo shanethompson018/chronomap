@@ -463,6 +463,9 @@ gap** records exactly that: *Seth · Born = Adam · Born + 130 y*, with the sour
   date into a reckoned slot, anchor it first.
 * A chain with no anchor is **not yet anchored**: its markers exist and show in the Ties and Network
   views but not on the time slider.
+* A time gap with no date at either end still carries what is known: if the earlier date is only
+  "between X and Y", the later one reads "between X and Y" moved by the length of the gap, and the same
+  backwards. As soon as one end has a date, the other is worked out exactly.
 * A date that a time gap works out is not a typed date. If its chain loses its anchor (the anchor is
   emptied, or the tie to it is deleted) the reckoned dates go blank; they do not stay behind at the old
   value. Type a date into any one of them and the rest follow. To keep a reckoned value, anchor it (🔒).

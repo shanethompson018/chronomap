@@ -162,6 +162,13 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   `windowOf` blanks an end governed by one unless the slot is in `tiedKeys` (`quiet`). Settings `autoLife`,
   `autoKin` (`!== false` = on), ticked in Library → Time gaps, which then calls `Relations.solve()` and
   `Store.notify`.
+- A time gap with no date at either end (28.5). `gapRels()` gives each active date tie whose two slots both
+  have no date (and are not marked undeterminable) two limits, `gap|<relId>|min` and `gap|<relId>|max`, from
+  `gapSpan(r)` (the gap's shortest and longest, widened to hold its own length). `givenRels()` = the stored
+  limits plus these; `solveWindows` and the tie dialog's preview use it. They are not `isAuto`: `relOf(id)`
+  gives the stored tie behind an id, so the conflicts panel offers Edit tie / Overrule on the time gap, and
+  `relEnds` and `governText` read them. A slot with a typed earliest and latest has a `slotValue` (their
+  middle), is anchored by `anchorEnds`, and never reaches here.
 - One journey after another (28.2). `nextRels()` turns each pair of `Facts.journeyOrder` into a limit
   `next|<m1>|<slot1>|<m2>|<slot2>` (slot2, the later journey's From, is not before slot1, the earlier one's
   Until, or its From when its type has no Until); switch `settings.autoNext`. They are in `auto` and in `ties`

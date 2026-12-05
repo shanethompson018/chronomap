@@ -58,7 +58,10 @@ cross items off as they land. We go through it one item at a time.
   editor: "Start from the border before this date") built 2 Dec 2026; not checked on the Boox. 28.4 (there
   and back in the right order; a date with only a latest no longer moves others) built 5 Dec 2026 from
   his export of that day; checked against a `T-` copy of his nine journeys, not on the Boox. 28.5 (a time
-  gap from a date that is only a window gives no window) is found, proposed, not decided.
+  gap between two dates of which neither is known carries the window across) built 5 Dec 2026 ("Yes,
+  build 28.5"); not checked on the Boox, his own data not loaded. **For him to look at:** his time gap
+  "Journey from Haran to Canaan = Abram · Born + 75 years" is entered with "at most 1 year"; the app
+  reads it as 75 years; if he meant 75 to 76, the "at most" box should say 76.
 - **Section 29:** placing on top of what is already on the map (29.1), and a marker whose Begins is only
   "before …" no longer hidden on the map until that date (29.2, from his question about Sarai). Both
   built 5 Dec 2026; not checked on the Boox, not seen with his own data.
@@ -1558,7 +1561,7 @@ not after · 1 y · after · the Ends".
 
 27.2 and 27.3 are design-heavy (dating logic): a fresh session with the top model.
 
-## 28. "Where and when" with two journeys; changing a border (asked 28 Nov 2026; 28.1 built 28 Nov 2026; 28.2 and 28.3 built 2 Dec 2026)
+## 28. "Where and when" with two journeys; changing a border (asked 28 Nov 2026; 28.1 built 28 Nov 2026; 28.2 and 28.3 built 2 Dec 2026; 28.4 and 28.5 built 5 Dec 2026)
 
 The user's words: "The where and when for Abram, Lot, & Sarai show at Haran(City) from beginning until
 Journey from Ur to Haran. Terah shows it correctly at Ur from beginning until Journey from Ur to Haran.
@@ -1713,12 +1716,44 @@ placed in the middle of the first one's window, not on its last day; no conflict
 place, 7 thousandths of a second on the PC; it is worked out again only when a journey changes. Not
 checked on the Boox, and his own data was not loaded.
 
-- [ ] **28.5 A time gap from a date that is only a window gives no window** (found in the same export;
-      proposed, his decision; design-heavy). His time gap "Journey from Haran to Canaan · From = Abram ·
+- [x] **28.5 A time gap from a date that is only a window gives no window. Built 5 Dec 2026** (found in
+      the same export; "Yes, build 28.5"). His time gap "Journey from Haran to Canaan · From = Abram ·
       Born + 75 years" works out nothing, because Abram's birth has no date, only "between 2156 BC and
       1821 BC". In P6 terms the early and late dates should carry across the relationship: the journey
       would read "between 2081 BC and 1746 BC". Today a time gap carries a date and its range, not a
       window. `solve()` and `solveWindows()` in `js/relations.js`.
+
+**28.5 as built, 5 Dec 2026.** The plan as told to him: where a time gap joins two dates and neither has
+a date yet, the window is carried across the gap, both ways; as soon as one end has a real date the gap
+works out the other exactly, as before.
+
+* **How.** Such a time gap stands in as two limits while it waits: "the later date is not before the
+  earlier one plus the shortest the gap can be" and "not after it plus the longest". They take part in
+  the working out like any limit, forwards and backwards, and in the placing of 28.2. Nothing is stored;
+  the time gap itself is unchanged. `gapRels()`, ids `gap|<tie id>|min` and `gap|<tie id>|max`, in
+  `js/relations.js`.
+* **Wording.** Under the date box and in Conflicts: "not before 75 years after Abram · Born (the time
+  gap; neither date is known yet)"; worked backwards, "not after 75 years before …". The dates still
+  count as "not yet anchored". A conflict such a gap is part of offers Edit tie and Overrule on the time
+  gap itself.
+* **A range that does not hold its own length** ("75 years, at most 1 year": his entry) is read as wide
+  enough to hold the length, so a slip in the "at least / at most" boxes closes no window.
+* **Not changed:** a date with a typed earliest and latest of its own already acts as an approximate
+  date and anchors its chain, as before. A date marked undeterminable carries nothing.
+
+What it changes in his export of 5 Dec (four time gaps have no date at either end): the Journey from
+Haran to Canaan's From, from Abram's birth; "Joktan's family dwelling place" Founded and Ends, from
+Joktan's birth (between 2381 BC and 1717 BC, and 200 years later); Canaan's Founded from his birth
+(already the same "after 2548 BC").
+
+Tested on the test copy with `T-` records (all removed): a birth "between 2156 BC and 1821 BC" and an
+event 75 years after it reads "between 2081 BC and 1746 BC"; with his "at most 1 year" the same, no
+conflict; "at least 75, at most 76" ends in 1745 BC; a window worked out for the later date is carried
+back to the birth; two gaps in a row add up; once the birth has a date the event is reckoned exactly and
+the limits are gone; a limit of his own that leaves no room gives one conflict naming the time gap, and
+Overrule on the gap clears it; two gaps that contradict each other give one conflict, not a hang; a
+Founded and an Ends 200 years later from one birth. The `T-` copy of his nine journeys keeps its order,
+with the second journey now "between 2081 BC and 1746 BC". Not checked on the Boox.
 
 ## 29. Placing on top of what is already on the map; Sarai missing from the map (asked 5 Dec 2026; 29.1 and 29.2 built 5 Dec 2026)
 
