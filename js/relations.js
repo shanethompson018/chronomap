@@ -135,6 +135,36 @@ window.Relations = (() => {
   const D = (s, end) => (s ? Dates.toDays(s, !!end) : null);
   const offOf = r => ({ years: r.years, months: r.months, days: r.days });
   const limitRels = () => Store.relations().filter(r => r.status === 'active' && isLimit(r) && Store.refExists(r.from) && Store.refExists(r.to));
+  // A time gap between two dates of which neither is known yet (28.5). A time gap carries a date across; with no
+  // date at either end it had nothing to carry, and the window of the one date said nothing about the other
+  // ("the journey = Abram's birth + 75 years", the birth only "between 2156 BC and 1821 BC"). In P6 terms the
+  // early and late dates cross the relationship: the gap counts as two limits, "to is not before from + the
+  // shortest the gap can be" and "to is not after from + the longest", worked both ways like any limit. As soon
+  // as one end has a date (typed, or reckoned from an anchor) the solver reckons the other and these are gone.
+  // Ids 'gap|<relation id>|min' and 'gap|<relation id>|max'. They are the user's own tie, not a rule of the app
+  // (not isAuto): the conflicts panel offers Edit tie and Overrule on the time gap itself (relOf).
+  // A gap typed with a range that does not hold its own length ("75 years, at most 1 year") is read as wide
+  // enough to hold it, so a slip in the range boxes does not close a window.
+  function gapSpan(r) {
+    const lk = likelyOf(r), a = minOf(r), b = maxOf(r);
+    return { lo: toDays(a) <= toDays(lk) ? a : lk, hi: toDays(b) >= toDays(lk) ? b : lk };
+  }
+  function gapRels() {
+    const out = [];
+    for (const r of Store.relations()) {
+      if (r.status !== 'active' || isLimit(r) || !Store.refExists(r.from) || !Store.refExists(r.to)) continue;
+      if (Store.isUndetermined(r.from) || Store.isUndetermined(r.to)) continue;
+      const a = Store.slotTyped(r.from), b = Store.slotTyped(r.to);
+      if (!a || !b || a.date || b.date) continue;
+      const { lo, hi } = gapSpan(r);
+      out.push({ id: 'gap|' + r.id + '|min', from: r.from, to: r.to, part: 'min', years: lo.years, months: lo.months, days: lo.days });
+      out.push({ id: 'gap|' + r.id + '|max', from: r.from, to: r.to, part: 'max', years: hi.years, months: hi.months, days: hi.days });
+    }
+    return out;
+  }
+  const isGap = id => /^gap\|/.test(String(id));
+  const relOf = id => Store.relation(isGap(id) ? String(id).split('|')[1] : id); // the stored tie behind an id
+  const givenRels = () => limitRels().concat(gapRels()); // the user's limits, and his time gaps that stand in as limits
   // What a slot starts from: a known date is its own earliest and latest (with its range, if it has one); a slot
   // with no date starts from whatever was typed in its earliest / latest boxes, or open.
   // `likely`: the second pass, which takes a known date at its most likely value and leaves its range out.
@@ -384,7 +414,7 @@ window.Relations = (() => {
   let winInfo = new Map(), softInfo = new Map(); // the windows of the first pass, and of the second (the dates in the date boxes alone)
   const closed = n => !!(n.E && n.L && D(n.E) > D(n.L, 1) && !Dates.sameDate(n.E, n.L));
   function solveWindows() {
-    const rels = limitRels();
+    const rels = givenRels();
     const { W, looping, auto, rels: all } = windows(rels);
     winInfo = W;
     const tied = new Set(rels.concat(auto).flatMap(r => [key(r.from), key(r.to)])); // dates that a tie really touches, the dates of a journey with stops, and both dates of a role's date rule
@@ -509,6 +539,11 @@ window.Relations = (() => {
       const [, mid, a, b] = String(by.rel).split('|');
       return `not ${by.back ? 'after' : 'before'} ${Store.slotShort({ kind: 'marker', id: mid, slot: by.back ? b : a })} (the order of the journey)`;
     }
+    if (by && isGap(by.rel)) { // a time gap with no date at either end yet (28.5): said from this date's side
+      const r = relOf(by.rel); if (!r) return '';
+      const part = String(by.rel).split('|')[2], o = part === 'min' ? gapSpan(r).lo : gapSpan(r).hi;
+      return `${by.back ? limitText(part === 'min' ? 'max' : 'min', neg(o), Store.slotLabel(r.to)) : limitText(part, o, Store.slotLabel(r.from))} (the time gap; neither date is known yet)`;
+    }
     const r = by && Store.relation(by.rel);
     if (!r) return '';
     return by.back ? `${describeRelation(r)} (worked backwards)` : limitText(r.part, offOf(r), Store.slotLabel(r.from));
@@ -620,7 +655,7 @@ window.Relations = (() => {
     }
     const extra = ready.filter(r => r.part !== 'date').map((r, i) => Object.assign(rowRelation(thisRef, r, {}), { id: 'new' + i }));
     if (extra.length || !dateRow) {
-      const n = windows(limitRels().filter(r => r.id !== skipId).concat(extra)).W.get(key(thisRef));
+      const n = windows(givenRels().filter(r => r.id !== skipId && !String(r.id).startsWith('gap|' + skipId + '|')).concat(extra)).W.get(key(thisRef));
       if (n && closed(n)) bits.push(`no room: not before ${Dates.formatInput(n.E)} yet not after ${Dates.formatInput(n.L)}`);
       else if (n && !dateRow) bits.push(Facts.whenText(false, '', '', '', n.E, n.L) || 'no limit yet (the other date is not known)');
       else if (n && (n.E || n.L)) bits.push('within ' + Facts.whenText(false, '', '', '', n.E, n.L));
@@ -755,7 +790,7 @@ window.Relations = (() => {
     if (p[0] === 'part') return [mref(p[2], p[3]), mref(p[4], p[5])];
     if (p[0] === 'life' || p[0] === 'kin' || p[0] === 'next') return [mref(p[1], p[2]), mref(p[3], p[4])];
     if (p[0] === 'role') return [mref(p[4], p[5]), mref(p[6], p[7])];
-    const r = Store.relation(rid);
+    const r = relOf(rid);
     return r ? [r.from, r.to] : null;
   }
   const infoOf = c => (c.soft ? softInfo : winInfo);
@@ -856,7 +891,7 @@ window.Relations = (() => {
       traceEnd(infoOf(c), ref, side).forEach((s, i) => {
         const arrow = i ? '← ' : '';
         if (s.by) {
-          const r = !isAuto(s.by.rel) && !isOwn(s.by.rel) ? Store.relation(s.by.rel) : null;
+          const r = !isAuto(s.by.rel) && !isOwn(s.by.rel) ? relOf(s.by.rel) : null;
           const rule = isRole(s.by.rel) ? roleRule(s.by.rel) : null; // a role's date rule: no Overrule, but its fact type opens from here
           out.push(line(`${arrow}${Store.slotLabel(s.ref)} is not ${side === 'E' ? 'before' : 'after'} ${Dates.formatInput(s.value)}: ${governText(s.by)}${r && r.page ? ` (${r.page})` : ''}`, s.ref,
             rule ? [h('button', { class: 'small', title: `Open the ${rule.t.name} fact type, where this rule is written (Library → Fact types)`, onclick: () => DataTab.editFactType(rule.t.id) }, 'Fact type')] :
