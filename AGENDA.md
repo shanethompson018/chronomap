@@ -1687,8 +1687,8 @@ ordered by the middles of their windows.
 - [ ] **29.2 A marker whose Begins is only "before …" is hidden until that date.** He: "Sarai isn't
       showing on the map. Why?" From his backup of 5 Dec 2026 (read only): Sarai's Born has no date and
       no Father or Mother; the app works out only a latest for it, "before 10 Feb 1821 BC" (it shows
-      because his tie "Sarai · Married is not before Sarai · Born" touches it; the 1821 BC comes down
-      the journeys she is on, through the lifetime rule). `Facts.when` then gives that one end as the
+      because his tie "Sarai · Married is not before Sarai · Born" touches it; where the 1821 BC comes from was
+      not traced, most likely the journeys she is on, through the lifetime rule). `Facts.when` then gives that one end as the
       date, the earliest and the latest (`min: lo || date`), so `presence()` in `js/map.js` takes her as
       born on 10 Feb 1821 BC exactly and hides her before it, which is the whole time of her journeys.
       Abram and Lot show because their births have both ends (2156 BC to 1821 BC, from the Father rules
