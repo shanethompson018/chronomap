@@ -91,6 +91,9 @@ The Google side lives in a Google Cloud project owned by the same account; its c
   the map (Place on map, Move pin, Draw, Edit border, the 🎯 buttons) the editor steps aside with your
   work kept and returns by itself when the step ends. **Minimise** does the same by hand, and a
   *Back to editing* button brings you back. The box you are typing in stays above the keyboard.
+* **Placing on top of what is there.** While you place a point, draw a route or an area, or move a pin
+  or a corner, the pins, routes and areas already on the map let your click through, so the new one can
+  go exactly where another already is. Their information bubbles open again when the step ends.
 * **Tied names are links.** In a marker's information, tap the name of anyone it is tied to and that
   marker's information opens, with a **← Back** button to where you came from. On the Map tab, a marker
   with nothing placed on the map shows its information in a dialog.

@@ -277,6 +277,12 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   work out how far to zoom. Clustering over a wider radius is not built.
 - Explicit edit modes: `editShape`, `movePoint` (`pick.type` 'edit' / 'move'). An area's `where` carries
   `extent`, `rough`, `extentRough`, drawn by `buildArea`.
+- While `#map` has the class `picking` (`pickPoint`, `drawShape`) or `editing` (`editShape`, `movePoint`),
+  the stylesheet gives every `.leaflet-interactive` `pointer-events: none`, except `.edit-vert` and `.edit-mid`
+  (29.1). Without it a click on a pin never reaches the map (Leaflet markers do not pass clicks on) and a click
+  on a route or an area is stopped by its information bubble (`_openPopup` stops the event), so nothing could
+  be placed on top of one. A new handle for an edit mode needs its class added to that rule. `banner()` also
+  closes an open bubble.
 - `banner` / `hideBanner` park and unpark the editor. The banner has a box for typing coordinates
   (`UI.parseLatLng`). `goTo` falls back to `setView` when the target is the current centre (Leaflet's `flyTo`
   gives NaN there).

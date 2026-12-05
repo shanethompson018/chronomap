@@ -56,6 +56,9 @@ cross items off as they land. We go through it one item at a time.
   build 28.2"); not checked on the Boox, not seen with his own data. Also in the section: his question
   on changing a border; the button "Change border here" already does it; 28.3 (the same from the marker
   editor: "Start from the border before this date") built 2 Dec 2026; not checked on the Boox.
+- **Section 29:** placing on top of what is already on the map (29.1, built 5 Dec 2026; not checked on
+  the Boox). 29.2, a marker whose Begins is only "before …" is hidden on the map until that date (found
+  5 Dec 2026 from his question about Sarai): explained to him, a correction offered, not built.
 - **Section 27:** date rules on a fact type's roles ("Born, Father: not after 1 year after his Died").
   Proposed 27 Nov 2026 from his question. He chose "kept by the app" (27.0). 27.1 ("not before" and
   "not after" rules) built 27 Nov 2026; not checked on the Boox, not tried on his own data. 27.2
@@ -1667,3 +1670,30 @@ Tested on the test copy with `T-` records (all removed), two travellers, one on 
 
 What it does not do: with the rule unticked, or round a loop, two journeys with windows only are still
 ordered by the middles of their windows.
+
+## 29. Placing on top of what is already on the map; Sarai missing from the map (asked 5 Dec 2026; 29.1 built 5 Dec 2026; 29.2 offered)
+
+- [x] **29.1 A point, route or area can be placed where another already is. Built 5 Dec 2026.** He: "If I
+      try to place a point (even for routes, & areas) if there is another point, route, or area it blocks
+      me from placing it." Cause: every pin, route and area on the map takes a click for its own
+      information bubble, and went on doing so while something was being placed, so the click never
+      reached the map. Now, while a point is placed, a route or an area is drawn, or a pin or a corner is
+      moved, everything already on the map lets the click through; the corners and the + marks of the
+      shape being edited still take theirs. A bubble left open is closed when placing starts. Tested on
+      the test copy with the sample markers at the PC size and the tablet size (E-ink on): a click on a
+      pin, inside an area and on a line, before (bubble opens, nothing placed) and after (placed at that
+      spot); a route drawn through all three; a pin moved onto another pin; corners and + marks while
+      editing; bubbles open again afterwards. Not checked on the Boox.
+- [ ] **29.2 A marker whose Begins is only "before …" is hidden until that date.** He: "Sarai isn't
+      showing on the map. Why?" From his backup of 5 Dec 2026 (read only): Sarai's Born has no date and
+      no Father or Mother; the app works out only a latest for it, "before 10 Feb 1821 BC" (it shows
+      because his tie "Sarai · Married is not before Sarai · Born" touches it; the 1821 BC comes down
+      the journeys she is on, through the lifetime rule). `Facts.when` then gives that one end as the
+      date, the earliest and the latest (`min: lo || date`), so `presence()` in `js/map.js` takes her as
+      born on 10 Feb 1821 BC exactly and hides her before it, which is the whole time of her journeys.
+      Abram and Lot show because their births have both ends (2156 BC to 1821 BC, from the Father rules
+      of 27.1). What he can do himself today: give her birth an earliest (a Father or Mother in the Born
+      fact, a tie, or a date in the earliest box). Offered as a change to the app: a Begins with no
+      earliest does not hide the marker before its latest (shown at the reduced strength of an
+      approximate date), and the same for an Ends that is only "after …", which today removes the marker
+      at that date. Not built; his word is needed.
