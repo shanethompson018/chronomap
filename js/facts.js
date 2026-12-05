@@ -336,9 +336,13 @@ window.Facts = (() => {
   // of the travellers who make a to its end and b from its start ("leaves at" / "joins at" a stop takes one out).
   // Not said:
   //  * when the dates already known say the opposite for certain (a arrives after b has set out: a way back);
-  //  * round a loop (there and back, three legs home again), where the places do not tell which came first;
+  //  * where the places do not tell which came first (there and back with nothing before or after it);
   //  * between a journey and the longer one it is part of.
+  // Which came first is read off all of a traveller's journeys together (28.4, orderOf below), so that there and
+  // back (Negev to Egypt, Egypt to Negev) is in order when a journey before or after it settles it.
   // Used by deriveJourneys below (which start is "from the beginning") and by Relations (the limit the app keeps).
+  // It is asked on every change, and its answer changes only with the journeys, so the last one is kept.
+  let orderMemo = { sig: null, pairs: [] };
   function journeyOrder(d) {
     const list = [];
     for (const m of d.markers) for (const f of m.facts || []) {
@@ -353,20 +357,106 @@ window.Facts = (() => {
       }
       list.push({ m, f, t, toEnd, fromStart });
     }
-    const edges = [];
-    for (const a of list) for (const b of list) {
-      if (a === b || !a.f.endAt || a.f.endAt !== b.f.startAt) continue;
-      if ((a.f.partOf && a.f.partOf.factId === b.f.id) || (b.f.partOf && b.f.partOf.factId === a.f.id)) continue;
-      const who = new Set([...a.toEnd].filter(id => b.fromStart.has(id)));
-      if (!who.size) continue;
-      const arr = a.t.hasEnd ? (a.f.dateEndMin || a.f.dateEnd) : (a.f.dateMin || a.f.date), dep = b.f.dateMax || b.f.date; // what is known, not what limits worked out
-      if (arr && dep && Dates.toDays(arr) != null && Dates.toDays(dep, true) != null && Dates.toDays(arr) > Dates.toDays(dep, true)) continue;
-      edges.push({ a, b, who });
+    const sig = JSON.stringify(list.map(j => [j.m.id, j.f.id, j.f.startAt || '', j.f.endAt || '', [...j.toEnd].sort(), [...j.fromStart].sort(), j.f.partOf ? j.f.partOf.factId : '', j.t.hasEnd ? 1 : 0,
+      j.f.date || '', j.f.dateMin || '', j.f.dateMax || '', j.f.dateEnd || '', j.f.dateEndMin || '', j.f.dateEndMax || '']));
+    if (orderMemo.sig !== sig) orderMemo = { sig, pairs: orderPairs(list) };
+    return orderMemo.pairs.map(p => ({ a: list[p.a], b: list[p.b], who: p.who }));
+  }
+  // The pairs as places in `list`: [{ a, b, who }]. Each traveller's journeys are put in order on their own
+  // (orderOf); a pair holds for the travellers it came out for.
+  function orderPairs(list) {
+    // a certainly arrives after b has set out, going by what is known (not by what limits worked out)
+    const certainAfter = (a, b) => {
+      const arr = a.t.hasEnd ? (a.f.dateEndMin || a.f.dateEnd) : (a.f.dateMin || a.f.date), dep = b.f.dateMax || b.f.date;
+      return !!(arr && dep) && Dates.toDays(arr) != null && Dates.toDays(dep, true) != null && Dates.toDays(arr) > Dates.toDays(dep, true);
+    };
+    const partRel = (a, b) => !!((a.f.partOf && a.f.partOf.factId === b.f.id) || (b.f.partOf && b.f.partOf.factId === a.f.id));
+    const everyone = new Set();
+    for (const j of list) { for (const x of j.toEnd) everyone.add(x); for (const x of j.fromStart) everyone.add(x); }
+    const found = new Map(), done = new Map(); // 'a|b' -> who; and the answer for one set of journeys, worked out once
+    for (const T of everyone) {
+      let mine = [];
+      list.forEach((j, i) => { if (j.toEnd.has(T) || j.fromStart.has(T)) mine.push(i); });
+      // a short journey that is part of a longer one T also makes: the longer one places T
+      mine = mine.filter(i => { const p = list[i].f.partOf; return !(p && mine.some(k => k !== i && list[k].f.id === p.factId)); });
+      if (mine.length < 2) continue;
+      const key = mine.map(i => i + (list[i].toEnd.has(T) ? 'e' : '') + (list[i].fromStart.has(T) ? 's' : '')).join(',');
+      if (!done.has(key)) done.set(key, orderOf(mine.map(i => list[i]), T, certainAfter, partRel).map(([x, y]) => [mine[x], mine[y]]));
+      for (const [a, b] of done.get(key)) { const k = a + '|' + b; if (!found.has(k)) found.set(k, new Set()); found.get(k).add(T); }
     }
+    const edges = [...found].map(([k, who]) => { const [a, b] = k.split('|').map(Number); return { a, b, who }; });
+    // two travellers may be led to opposite orders: what then lies on a loop says nothing
     const next = new Map();
     for (const e of edges) { if (!next.has(e.a)) next.set(e.a, []); next.get(e.a).push(e.b); }
     const reaches = (from, to) => { const seen = new Set([from]), todo = [from]; while (todo.length) { const x = todo.pop(); for (const y of next.get(x) || []) { if (y === to) return true; if (!seen.has(y)) { seen.add(y); todo.push(y); } } } return false; };
     return edges.filter(e => !reaches(e.b, e.a));
+  }
+  // The order of one traveller's journeys `js`, as pairs of places in js: x before y, for journeys where y sets out
+  // from the place where x arrives. A traveller is in one place at a time, so their journeys stand in a row, and
+  // the row to believe is the one with the fewest breaks: places where one journey ends and the next sets out
+  // from somewhere else (a journey not entered). A pair is said only when x comes before y in every such row.
+  // So Bethel to Negev, Negev to Egypt, Egypt to Negev, Negev to Bethel can only be made in that order, though it
+  // is there and back twice over; Negev to Egypt and Egypt to Negev alone could be made either way round, and
+  // nothing is said. What is certainly later by its known dates is kept later. Where that cannot be worked out
+  // (more than 28 journeys, or too many rows to tell apart) the plain rule stands in: every such pair that does
+  // not lie on a loop.
+  function orderOf(js, T, certainAfter, partRel) {
+    const k = js.length;
+    const link = (x, y) => x !== y && !!js[x].f.endAt && js[x].f.endAt === js[y].f.startAt && js[x].toEnd.has(T) && js[y].fromStart.has(T) && !partRel(js[x], js[y]);
+    const plain = () => {
+      const es = [];
+      for (let x = 0; x < k; x++) for (let y = 0; y < k; y++) if (link(x, y) && !certainAfter(js[x], js[y])) es.push([x, y]);
+      const reach = (from, to) => { const seen = new Set([from]), todo = [from]; while (todo.length) { const a = todo.pop(); for (const [p, q] of es) if (p === a) { if (q === to) return true; if (!seen.has(q)) { seen.add(q); todo.push(q); } } } return false; };
+      return es.filter(([x, y]) => !reach(y, x));
+    };
+    if (k > 28) return plain(); // (the journeys already made are kept as the bits of one number)
+    const must = [], to = []; // must[x]: the journeys that come before x for certain; to[x]: the journeys that can follow x with no break
+    for (let x = 0; x < k; x++) {
+      let a = 0, b = 0;
+      for (let y = 0; y < k; y++) { if (x !== y && certainAfter(js[x], js[y])) a |= 1 << y; if (link(x, y)) b |= 1 << y; }
+      must.push(a); to.push(b);
+    }
+    // A state is (the journeys made, the last one); F is the fewest breaks to reach it. States are taken in the
+    // order of their breaks and no further than the fewest breaks a whole row needs, so only the beginnings of
+    // rows that can still be the best are ever looked at: a handful for a life told end to end.
+    const full = (1 << k) - 1, F = new Map(), buckets = [[]], KEY = (made, last) => made * 32 + last;
+    const put = (made, last, c) => { const q = KEY(made, last), o = F.get(q); if (o !== undefined && o <= c) return; F.set(q, c); (buckets[c] || (buckets[c] = [])).push(q); };
+    for (let x = 0; x < k; x++) if (!must[x]) put(1 << x, x, 0);
+    let best = -1;
+    for (let c = 0; c < buckets.length && best < 0; c++) {
+      const bk = buckets[c] || [];
+      for (let i = 0; i < bk.length; i++) {
+        const q = bk[i]; if (F.get(q) !== c) continue;
+        const last = q % 32, made = (q - last) / 32;
+        if (made === full) { best = c; continue; }
+        for (let nx = 0; nx < k; nx++) {
+          if ((made & (1 << nx)) || (must[nx] & made) !== must[nx]) continue;
+          put(made | (1 << nx), nx, c + ((to[last] >> nx) & 1 ? 0 : 1));
+        }
+        if (F.size > 200000) return plain(); // too many rows to tell apart (many journeys that do not join up)
+      }
+    }
+    if (best < 0) return plain(); // known dates that contradict each other: no row fits
+    // G: the fewest breaks still to come from a state; a state lies on a best row when F + G is the fewest of all
+    const bits = v => { let n = 0; while (v) { v &= v - 1; n++; } return n; };
+    const states = [...F].filter(([, c]) => c <= best).map(([q, c]) => { const last = q % 32, made = (q - last) / 32; return { q, made, last, c, n: bits(made) }; }).sort((a, b) => b.n - a.n);
+    const G = new Map(), onRow = new Set();
+    for (const st of states) {
+      let g = st.made === full ? 0 : Infinity;
+      if (st.made !== full) for (let nx = 0; nx < k; nx++) {
+        if ((st.made & (1 << nx)) || (must[nx] & st.made) !== must[nx]) continue;
+        const h = G.get(KEY(st.made | (1 << nx), nx)); if (h === undefined) continue;
+        const v = h + ((to[st.last] >> nx) & 1 ? 0 : 1); if (v < g) g = v;
+      }
+      if (g === Infinity) continue;
+      G.set(st.q, g);
+      if (st.made !== full && st.c + g === best) onRow.add(st.made);
+    }
+    const can = new Uint8Array(k * k); // can[x * k + y]: x comes before y in some row with the fewest breaks
+    for (const made of onRow) for (let x = 0; x < k; x++) if (made & (1 << x)) for (let y = 0; y < k; y++) if (!(made & (1 << y))) can[x * k + y] = 1;
+    const out = [];
+    for (let x = 0; x < k; x++) for (let y = 0; y < k; y++) if (link(x, y) && !can[y * k + x]) out.push([x, y]);
+    return out;
   }
 
   function deriveJourneys(d, journeys) {

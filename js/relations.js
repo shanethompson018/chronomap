@@ -402,22 +402,38 @@ window.Relations = (() => {
     // the places, as over the early dates. A date that is known, or that no tie touches, stays where it is. Only
     // a place that differs from the middle is written (calcAt / calcEndAt, by Store.applyWindows); the words
     // shown for the date do not change.
+    // A date with a latest and no earliest ("before 1821 BC": a birth with only the lifetime rule over it) sits at
+    // that latest, which is no place to move others up to: it once put every journey of that person on the day of
+    // the latest (28.4). Such a date moves nothing, and is itself brought down to what must follow it.
     if (!looping && !shut.length) {
-      const still = new Map(), P = new Map();
+      const still = new Map(), P = new Map(), pushed = new Set();
       const typed = k => Store.slotTyped(Store.parseRefKey(k)) || { date: '' };
       const isStill = k => { if (!still.has(k)) still.set(k, !tied.has(k) || (!Store.isUndetermined(Store.parseRefKey(k)) && !!typed(k).date)); return still.get(k); };
       const middle = k => { const n = W.get(k); return Dates.midpoint(n.E, n.L) || ''; };
       const place = k => { if (!P.has(k)) P.set(k, isStill(k) ? Store.slotValue(Store.parseRefKey(k)) : middle(k)); return P.get(k); };
+      // has it an earliest to stand on: a known date, an earliest of its own or from a limit, or a place it was moved up to
+      const floor = k => (isStill(k) ? !!(typed(k).date || typed(k).min) : !!W.get(k).E || pushed.has(k));
       for (let pass = 0; pass <= 12 + all.length * 4; pass++) {
         let moved = false;
         for (const r of all) {
           const fwd = r.part === 'min', src = key(fwd ? r.from : r.to), dst = key(fwd ? r.to : r.from); // dst is not before src plus the length
           if (isStill(dst)) continue;
-          const p = place(src); if (!p) continue;
+          const p = place(src); if (!p || !floor(src)) continue;
           let v = Dates.addOffset(p, fwd ? offOf(r) : neg(offOf(r)));
           const L = W.get(dst).L; if (L && D(v) > D(L, 1)) v = L;
           const cur = place(dst);
-          if (v && (!cur || D(v) > D(cur))) { P.set(dst, v); moved = true; }
+          if (v && (!cur || D(v) > D(cur))) { P.set(dst, v); pushed.add(dst); moved = true; }
+        }
+        if (!moved) break;
+      }
+      for (let pass = 0; pass <= 12 + all.length * 4; pass++) { // the dates with no earliest: down to what must follow them
+        let moved = false;
+        for (const r of all) {
+          const fwd = r.part === 'min', src = key(fwd ? r.from : r.to), dst = key(fwd ? r.to : r.from);
+          if (isStill(src) || floor(src)) continue;
+          const q = place(dst); if (!q) continue;
+          const v = Dates.addOffset(q, fwd ? neg(offOf(r)) : offOf(r)), cur = place(src);
+          if (v && (!cur || D(v) < D(cur))) { P.set(src, v); moved = true; }
         }
         if (!moved) break;
       }
