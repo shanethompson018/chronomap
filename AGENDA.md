@@ -55,7 +55,10 @@ cross items off as they land. We go through it one item at a time.
   after another", and a date that is not known placed after what it must follow) built 2 Dec 2026 ("Yes,
   build 28.2"); not checked on the Boox, not seen with his own data. Also in the section: his question
   on changing a border; the button "Change border here" already does it; 28.3 (the same from the marker
-  editor: "Start from the border before this date") built 2 Dec 2026; not checked on the Boox.
+  editor: "Start from the border before this date") built 2 Dec 2026; not checked on the Boox. 28.4 (there
+  and back in the right order; a date with only a latest no longer moves others) built 5 Dec 2026 from
+  his export of that day; checked against a `T-` copy of his nine journeys, not on the Boox. 28.5 (a time
+  gap from a date that is only a window gives no window) is found, proposed, not decided.
 - **Section 29:** placing on top of what is already on the map (29.1), and a marker whose Begins is only
   "before …" no longer hidden on the map until that date (29.2, from his question about Sarai). Both
   built 5 Dec 2026; not checked on the Boox, not seen with his own data.
@@ -1670,6 +1673,52 @@ Tested on the test copy with `T-` records (all removed), two travellers, one on 
 
 What it does not do: with the rule unticked, or round a loop, two journeys with windows only are still
 ordered by the middles of their windows.
+
+**28.4 There and back in the right order (asked and built 5 Dec 2026).** His words, with his export of
+5 Dec: "Why is the Journey from Egypt to Negev show before all the other Journeys? It should be between
+the Journey from Negev to Egypt, and the Journey from Negev to Bethel."
+
+What his export shows (read by a script; not loaded into the app). Nine journeys, none with a date: Ur to
+Haran, Haran to Shechem, Shechem to Bethel, Bethel to Negev, Negev to Egypt, Egypt to Negev, Negev to
+Bethel, then Bethel to Sodom (Lot) and Bethel to Hebron (Abram, Sarai). Two faults of 28.2 met there:
+
+* **A loop was given up on.** Negev to Egypt and back, and Bethel to Negev and (later) back to Bethel,
+  are loops, and 28.2 said nothing "round a loop". So from Bethel to Negev onward the app kept no order
+  of its own; only his own limits held, and Negev to Egypt's From had none at all.
+* **A date with only a latest moved everything up to it.** Sarai's Born is known only as "before 10 Feb
+  1821 BC". The placing step of 28.2 took that latest as her place and moved every journey she is on up
+  to it, so all of them stood on 10 Feb 1821 BC. On one day, with no order kept between them, they fell
+  as they came.
+
+- [x] **28.4 Built 5 Dec 2026**, both parts in one commit:
+
+* **The order is read off all of a traveller's journeys together.** A traveller is in one place at a
+  time, so their journeys stand in a row. The row to believe is the one with the fewest breaks (places
+  where one journey ends and the next sets out from somewhere else, that is, a journey not entered). A
+  pair "a before b" is kept when it holds in every such row. Abram's eight can be made end to end in one
+  order only, so that order is kept, loops included. Negev to Egypt and Egypt to Negev with nothing
+  before or after them can be made either way round, and nothing is said, as before. Dates already known
+  still overrule. `orderOf` in `js/facts.js`; where it cannot be worked out (more than 28 journeys for one
+  traveller, or very many journeys that do not join up) the plain rule of 28.2 stands in.
+* **A date that has only a latest moves nothing**, and is itself placed before what must follow it
+  instead of at its latest. Sarai's birth still reads "before 10 Feb 1821 BC"; it is placed before her
+  first journey. `floor` and the second pass in `solveWindows`, `js/relations.js`.
+
+Tested on the test copy with a `T-` copy of his arrangement (the nine journeys, four travellers, a birth
+with only a latest, his own limits; all removed): Abram and Sarai read Ur, way, Haran, way, Shechem, way,
+Bethel, way, Negev, way, Egypt, way, Negev, Bethel, Hebron; Lot the same ending in Sodom; Terah Ur, way,
+Haran. The same with the markers in another order, and with his own limits taken out. The journeys are
+placed in the middle of the first one's window, not on its last day; no conflicts. The thirteen cases of
+28.1 and 28.2 are unchanged. Time to work out the order: 24 journeys with a there-and-back at every
+place, 7 thousandths of a second on the PC; it is worked out again only when a journey changes. Not
+checked on the Boox, and his own data was not loaded.
+
+- [ ] **28.5 A time gap from a date that is only a window gives no window** (found in the same export;
+      proposed, his decision; design-heavy). His time gap "Journey from Haran to Canaan · From = Abram ·
+      Born + 75 years" works out nothing, because Abram's birth has no date, only "between 2156 BC and
+      1821 BC". In P6 terms the early and late dates should carry across the relationship: the journey
+      would read "between 2081 BC and 1746 BC". Today a time gap carries a date and its range, not a
+      window. `solve()` and `solveWindows()` in `js/relations.js`.
 
 ## 29. Placing on top of what is already on the map; Sarai missing from the map (asked 5 Dec 2026; 29.1 and 29.2 built 5 Dec 2026)
 

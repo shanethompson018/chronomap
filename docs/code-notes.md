@@ -86,7 +86,12 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   alone (28.1): `brings(k, j, T)` = journey k ends where j sets out and is not certainly later, so j gives T no
   start; `comesAfter(j, T)` = the journeys that follow j by place, whose moves do not count as "placed before
   From". Both read `journeyOrder(d)` (28.2): the pairs a before b with `who` makes both; not against known
-  dates, not round a loop, not a journey and its longer one. `inLine(j, T)` = the journeys before or after j,
+  dates, not a journey and its longer one. The pairs come from `orderOf` (28.4), one traveller at a time: all
+  the rows of that traveller's journeys with the fewest breaks (a break = the next journey sets out from
+  somewhere else), found by taking states (journeys made as bits, the last one) in the order of their breaks
+  and no further than the best; a pair is kept when it holds in every such row. That is what puts there and
+  back in order. Falls back to `plain()` (pairs not on a loop) past 28 journeys or 200 000 states. The answer
+  is kept (`orderMemo`) until the journeys change: places, travellers, "Part of", typed dates. `inLine(j, T)` = the journeys before or after j,
   whose route copies are not "a place of their own" in the left-the-party test. The final sort breaks a tie on
   one day by the order of the journeys; `Store.sortedMoves` is stable, so it keeps that order. Move ids must not contain `|`
   (map layers are keyed `markerId|moveId` and split on it).
@@ -166,7 +171,9 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   limits (`all`) moves each such date up to the place of what must come before it, capped at its own latest.
   Known dates and dates no tie touches do not move. A place that differs from `Dates.midpoint(E, L)` goes into
   `out` as `at` and `Store.applyWindows` writes it as `calcAt` / `calcEndAt` (in `CALC_KEYS` and the editor's
-  `CALC`); `Facts.when` reads it before the middle. Skipped when a window has closed or the limits loop.
+  `CALC`); `Facts.when` reads it before the middle. A date with no earliest (`floor(k)` false: only "before …") moves
+  nothing and is brought down to what must follow it by a second pass (28.4); without that, one birth with only
+  a latest put every journey of that person on the day of the latest. Skipped when a window has closed or the limits loop.
 - Date rules on a role (27.1). `roleRels()` builds, on every run, one limit for each rule of a role, each fact
   of that type (not `noRules`) and each participant in that role: `from` = the participant's Begins or Ends
   (`spans()`, shared with `lifeRels`), `to` = the fact's From or Until, `part` and the signed length straight

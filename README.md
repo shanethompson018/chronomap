@@ -505,7 +505,8 @@ a date you typed, and a fact with no date and no tie is left exactly as it is.
 * **Parent and child.** A child is not born before its parent.
 * **One journey after another.** For a traveller who makes both, a journey that sets out from the place
   where another arrives does not set out before that arrival. It is not applied where the dates already
-  say otherwise, nor there and back, where the places do not tell which came first. It has its own tick
+  say otherwise. There and back (to Egypt and home again) is kept in order when a journey before or
+  after it settles which came first; alone, the places do not tell, and nothing is said. It has its own tick
   in Library → Time gaps.
 
 A date that already has a tie is narrowed by these and says so ("not after … Died (the lifetime rule)").
