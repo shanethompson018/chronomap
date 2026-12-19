@@ -417,8 +417,9 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - `Log.add(kind, msg)`; keeps the newest 250 lines in `chronomap.log`; `chronomap.alive` classifies how the
   previous session ended. Shown in Library → Problems log; "Load the logs of my other devices" reads the Boox's
   log on the PC after a sync.
-- Open question (AGENDA section 11): the Boox "crash" when switching apps is not confirmed. Its log is needed
-  to tell a background stop from a crash on screen.
+- AGENDA section 11 (log read 19 Dec 2026): on the Boox the page gets `pagehide` soon after it is hidden and
+  starts afresh later; no errors. `alive.seen` only gives the minute of the close, and nothing records
+  Back (the app pushes no history entries, so Back leaves the app). 11.6 and 11.7 are proposed for both.
 
 ## js/app.js
 

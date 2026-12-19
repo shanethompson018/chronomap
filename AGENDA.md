@@ -5,8 +5,9 @@ cross items off as they land. We go through it one item at a time.
 
 ## Still open (kept current; everything else below is built or decided)
 
-- **Section 11:** the Boox "crash" when switching apps. Five fixes are built; the cause is not confirmed.
-  Waiting for the Boox's problems log (Library, Problems log).
+- **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
+  error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
+  the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are proposed.
 - **12.4 / design step C:** the lifetime rule. Built 25 Nov 2026 as 22.2 (see section 22), as a check
   and a limit; it gives no window to a fact that has no date and no tie.
 - **Section 17:** an automatic journey ("Starts at" / "Ends at"). 17.1 built 25 Nov 2026; not checked on
@@ -461,6 +462,36 @@ on a fresh day (decision 7.6). The cause is still not confirmed: the problems lo
 whether the app is being stopped in the background, crashing on screen, or neither. The user asked
 whether the Boox can report by itself: its log goes to the Drive folder at each sync and can be loaded
 in Library → Problems log on the PC.
+
+**The Boox log read, 19 Dec 2026** (raised again: "the app crashed several times on the Boox"; the log covers
+13 to 19 Dec, version 2026-12-05 15:52, 13 starts, about 55 trips to another app and back):
+
+* No error of the app's own in the whole log. The only errors are the sync failing to reach Google while
+  offline. Script memory 5 to 14 MB, storage 2 MB of 2048 MB. So it is not the app's code falling over and
+  it is not memory. A test copy with 150 throwaway markers shaped like his data works out all dates in
+  about 11 ms on the PC.
+* Nine times the app was **closed in the ordinary way within seconds to a minute of leaving the screen**,
+  and opened again as a fresh start one to ten minutes later (13 Dec 12:52, 13:13, 13:23; 16 Dec 11:47,
+  12:05; 17 Dec 12:42, 12:50, 12:59; 19 Dec 17:34). This is what looks like a crash. Each time 11.1 brought
+  back the tab, and twice an unsaved marker edit. "Closed in the ordinary way" means Android told the page
+  it was being closed: that is what Back does when there is nothing to go back to, and what swiping the
+  app away in the task switcher does. A device that kills an app to free memory gives no such notice.
+* Once it was stopped in the background with no notice (16 Dec 11:52), and twice closed after an hour or
+  more in the background (ordinary).
+* The one "stopped while on screen" (16 Dec 16:59) came exactly 4.0 hours after the app was left, with
+  nothing done in between: most likely the tablet switching itself off, not a crash in use.
+* The app has no handling of Android's Back at all (no history entries), so Back from the map, from the
+  full-screen marker editor or from a dialog leaves and closes the app.
+
+Not known from the log: which of Back, the task switcher or the Boox itself closed it. Proposed, not built:
+
+- [ ] **11.6 A sharper log.** A line at the second the page is closed, saying how long it had been off
+      screen; a line each time Back is pressed; the first line of a session says whether it runs as the
+      installed app.
+- [ ] **11.7 Back stays inside the app.** Android's Back closes what is open (a dialog, a bubble, placing
+      or drawing on the map, the full-screen marker editor, asking first where there is unsaved typing as
+      the ✕ does today); with nothing open it does nothing. Leaving the app is by Home or the task
+      switcher, which do not close it.
 
 ## 12. Time gaps: dates known only as "after this" and "before that" (raised 19 Nov 2026, built 19 Nov 2026 as 14.1 to 14.3; 12.4 still open)
 
