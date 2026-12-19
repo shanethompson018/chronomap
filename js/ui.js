@@ -482,9 +482,18 @@ window.UI = (() => {
   }
 
   // Centred dialog over everything. Returns { close, box }. Closes on ✕, Escape or a click on the backdrop.
+  const modals = []; // the open dialogs, oldest first: Android's Back closes the newest (App.back)
+  function topModal(side) {
+    for (let i = modals.length - 1; i >= 0; i--) {
+      if (!modals[i].overlay.isConnected) { modals.splice(i, 1); continue; }
+      if (modals[i].side === !!side) return modals[i];
+    }
+    return null;
+  }
   function modal({ title, body, width, onClose, side }) {
     const overlay = h('div', { class: 'modal-overlay' + (side ? ' side-modal' : '') }); // side: no backdrop, the map stays usable
-    const close = () => { if (!overlay.isConnected) return; overlay.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
+    const close = () => { if (!overlay.isConnected) return; overlay.remove(); document.removeEventListener('keydown', onKey); const k = modals.indexOf(rec); if (k >= 0) modals.splice(k, 1); onClose && onClose(); };
+    const rec = { close, overlay, side: !!side, title: typeof title === 'string' ? title : '' };
     const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     const box = h('div', { class: 'modal', style: width ? { width: /px$/.test(width) ? `calc(${width} * var(--fs))` : width } : null }, // dialogs grow with the Size setting
       h('div', { class: 'modal-head' }, h('h2', {}, title), h('button', { class: 'icon-btn', title: 'Close', onclick: close }, '✕')),
@@ -493,6 +502,7 @@ window.UI = (() => {
     overlay.addEventListener('mousedown', e => { if (e.target === overlay) close(); });
     document.addEventListener('keydown', onKey);
     document.body.append(overlay);
+    modals.push(rec);
     return { close, box };
   }
 
@@ -536,6 +546,6 @@ window.UI = (() => {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  return { esc, h, toast, textToHTML, parseLatLng, factWhenHTML, mirrorWhenHTML, zoomTools, zoomFilter, markerCard, closeMarkerCard, select, sourceSelect, promptNewSource, citeHTML, fieldTree, markerInfoHTML, factLineHTML, mirrorLineHTML, whereItems, whereRows, partText, journeyText, tieHTML, markerSelect, modal, download, sizeGuard, GRAPH_LIMIT,
+  return { esc, h, toast, textToHTML, parseLatLng, factWhenHTML, mirrorWhenHTML, zoomTools, zoomFilter, markerCard, closeMarkerCard, select, sourceSelect, promptNewSource, citeHTML, fieldTree, markerInfoHTML, factLineHTML, mirrorLineHTML, whereItems, whereRows, partText, journeyText, tieHTML, markerSelect, modal, topModal, download, sizeGuard, GRAPH_LIMIT,
     reliabilitySelect, confidenceSelect, gradeBadgeHTML, reliabilityHTML, RELIABILITY_LABELS, CONFIDENCE_LABELS, CONFIDENCE_GLYPH };
 })();

@@ -914,5 +914,10 @@ window.MapView = (() => {
     });
   }
 
-  return { init, show, getState, setState, refresh, locate, showPosition, setTime, time, pickPoint, drawShape, editShape, movePoint, cancelPick, fitAll, goToBounds, showVertexNumbers, hideVertexNumbers, isPicking: () => !!pick, leaflet: () => map };
+  return { init, show, getState, setState, refresh, locate, showPosition, setTime, time, pickPoint, drawShape, editShape, movePoint, cancelPick, fitAll, goToBounds, showVertexNumbers, hideVertexNumbers, isPicking: () => !!pick,
+    // a drawing or an outline being changed that Cancel would throw away (Android's Back asks before it does)
+    pickHasWork: () => !!pick && ((pick.type === 'shape' && pick.points.length > 0) || (pick.type === 'edit' && pick.history.length > 0)),
+    // close the information bubble if one is open (its box lingers on the page while it fades, so the page is not asked)
+    closeBubble: () => { const p = map && map._popup; if (!p || !map.hasLayer(p)) return false; map.closePopup(); return true; },
+    leaflet: () => map };
 })();

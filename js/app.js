@@ -152,6 +152,47 @@ window.App = (() => {
   }
   function goBack() { const top = trail.pop(); if (!top) return; UI.closeMarkerCard(); showMarker(top.from); }
 
+  // ---------- Android's Back stays inside the app (agenda 11.7) ----------
+  // Back used to leave the app, and Android then closed it: on the Boox that looked like a crash. Now Back closes
+  // the newest thing that is open and does nothing when nothing is. Returns what it did, in words, for the log.
+  function back() {
+    let m = UI.topModal(false);
+    if (m) { m.close(); return `closed the dialog${m.title ? ` "${m.title}"` : ''}`; }
+    if (MapView.isPicking()) {
+      if (MapView.pickHasWork() && !confirm('Stop here and lose what you have drawn?')) return 'kept the drawing on the map';
+      MapView.cancelPick(); return 'stopped placing on the map';
+    }
+    m = UI.topModal(true);
+    if (m) { m.close(); return `closed the panel${m.title ? ` "${m.title}"` : ''}`; }
+    const closeEditor = () => { Editor.cancel(); return Editor.isOpen() ? 'kept the marker editor open (unsaved changes)' : 'closed the marker editor'; };
+    if (Editor.isOpen() && !Editor.isParked() && document.body.classList.contains('editing')) return closeEditor(); // the full-screen editor covers the rest
+    if (current === 'map' && MapView.closeBubble()) return 'closed the information bubble';
+    if (Editor.isOpen()) { if (Editor.isParked()) { Editor.unpark(); return 'went back to the marker editor'; } return closeEditor(); }
+    UI.toast('Nothing is open to go back from. Press Home to leave Chrono Map.');
+    return 'nothing was open';
+  }
+  // Back is a step back in the browser's history, and the app has none of its own, so it keeps a few spare
+  // steps under the page: each press of Back uses one up (popstate) and `back` runs. Chrome only counts steps
+  // added while the page is being touched, and after a Back not until the next touch, so the spare steps are
+  // topped up on every touch and never from popstate itself. BACK_STEPS presses in a row with no touch between
+  // them are kept inside the app. Only on a touch device: a PC window has no Back, and would show a back arrow.
+  const BACK_STEPS = 6;
+  function initBack() {
+    let coarse = false; try { coarse = window.matchMedia('(pointer: coarse)').matches; } catch (e) { /* ignore */ }
+    if (!/Android/i.test(navigator.userAgent) && !coarse) return;
+    const depthOf = () => { const s = history.state; return s && typeof s.cmBack === 'number' ? s.cmBack : 0; };
+    let depth = depthOf();
+    const arm = () => { try { for (let d = depthOf(); d < BACK_STEPS; d++) history.pushState({ cmBack: d + 1 }, ''); depth = depthOf(); } catch (e) { /* ignore */ } };
+    for (const ev of ['pointerup', 'touchend', 'click', 'mousedown', 'keydown']) window.addEventListener(ev, arm, true);
+    window.addEventListener('popstate', () => {
+      const d = depthOf(), wasBack = d < depth;
+      depth = d;
+      if (!wasBack) return;
+      let what = 'failed'; try { what = back(); } catch (e) { console.error(e); }
+      Log.add('back', `Back pressed: ${what}${d === 0 ? ' (no spare step left: one more Back before a touch leaves the app)' : ''}`);
+    });
+  }
+
   function onGlobalClick(e) {
     const el = e.target.closest('[data-action]');
     if (!el) return;
@@ -246,6 +287,7 @@ window.App = (() => {
     new MutationObserver(() => { clearTimeout(labelTimer); labelTimer = setTimeout(labelTables, 0); }).observe(document.body, { childList: true, subtree: true });
     labelTables();
     registerServiceWorker();
+    initBack();
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') { if (MapView.isPicking()) MapView.cancelPick(); }
     });
@@ -291,7 +333,7 @@ window.App = (() => {
     }).catch(e => console.warn('Service worker not registered', e));
   }
 
-  return { init, showTab, fitDrawer, currentTab, newMarker, isEink, backHTML, gotoMarker, size: getSize, isCompact: () => document.body.classList.contains('compact') };
+  return { init, showTab, fitDrawer, currentTab, newMarker, isEink, backHTML, gotoMarker, back, size: getSize, isCompact: () => document.body.classList.contains('compact') };
 })();
 
 document.addEventListener('DOMContentLoaded', App.init);

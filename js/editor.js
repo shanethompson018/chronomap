@@ -916,5 +916,5 @@ window.Editor = (() => {
     return out;
   }
 
-  return { init, open, openNew, cancel, isOpen, changeBorderHere, park, unpark, resume };
+  return { init, open, openNew, cancel, isOpen, isParked: () => !!draft && parked, changeBorderHere, park, unpark, resume };
 })();
