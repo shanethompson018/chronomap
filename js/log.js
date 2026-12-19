@@ -2,7 +2,7 @@
  * can be read afterwards instead of guessed at.
  *
  * It records when the app started (and how the session before it ended), when it was hidden and shown again,
- * every error, and the result of every sync. It holds no markers, facts or sources. The newest 250 lines are
+ * the second it was closed, each press of Android's Back, every error, and the result of every sync. It holds no markers, facts or sources. The newest 250 lines are
  * kept in this browser; a sync also puts a copy in the Drive folder so the log of one device can be read on
  * another (Library → Problems log).
  *
@@ -46,7 +46,7 @@ window.Log = (() => {
   const prev = read(ALIVE, null);
   let lastEnd = 'This is the first session the log has seen.';
   if (prev && prev.started) {
-    if (prev.closed) lastEnd = `closed in the ordinary way at ${clock(prev.seen)} (the window was closed, or the page was reloaded)`;
+    if (prev.closed) lastEnd = `closed in the ordinary way at ${clock(prev.seen)} (the window was closed, the app was swiped away or left with Back, or the page was reloaded)`;
     else if (prev.state === 'hidden') lastEnd = `was put in the background at ${clock(prev.hiddenAt || prev.seen)} and never came back: the device stopped it there, or it was swiped away`;
     else lastEnd = `STOPPED WHILE ON SCREEN at about ${clock(prev.seen)} after ${span(prev.seen - prev.started)}: a crash, a forced stop, or the power`;
   }
@@ -59,6 +59,7 @@ window.Log = (() => {
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
+      if (alive.closed) return; // a page closed while on screen is hidden as it goes: the "closed" line has said it
       hiddenAt = Date.now(); alive.state = 'hidden'; alive.hiddenAt = hiddenAt; beat();
       add('hidden', 'went to the background' + memory());
     } else {
@@ -66,7 +67,13 @@ window.Log = (() => {
       add('visible', 'back on screen' + (hiddenAt ? ' after ' + span(Date.now() - hiddenAt) : ''));
     }
   });
-  window.addEventListener('pagehide', e => { if (!e.persisted) { alive.closed = true; beat(); } flush(); });
+  // The second the page is closed, and how long it had been off screen by then (agenda 11.6): on the Boox the app
+  // was being closed soon after it left the screen, and the minute kept in `alive` could not say how soon.
+  window.addEventListener('pagehide', e => {
+    if (e.persisted) add('hidden', 'kept in the browser\'s page cache');
+    else { alive.closed = true; beat(); add('closed', 'the page was closed ' + (document.visibilityState === 'hidden' && hiddenAt ? 'after ' + span(Date.now() - hiddenAt) + ' off screen' : 'while on screen')); }
+    flush();
+  });
   window.addEventListener('pageshow', e => { if (e.persisted) { alive.closed = false; beat(); add('visible', 'restored from the browser\'s page cache'); } });
   document.addEventListener('freeze', () => { add('hidden', 'frozen by the browser'); flush(); });
   document.addEventListener('resume', () => add('visible', 'unfrozen by the browser'));
@@ -92,7 +99,8 @@ window.Log = (() => {
     let nav = ''; try { nav = (performance.getEntriesByType('navigation')[0] || {}).type || ''; } catch (e) { /* ignore */ }
     const how = nav === 'reload' ? 'reloaded' : nav === 'back_forward' ? 'reopened from history' : 'opened';
     let data = 0; try { data = (localStorage.getItem('chronomap.v1') || '').length; } catch (e) { /* ignore */ }
-    add('start', `${how} · version ${window.ChronoVersion || '?'} · ${device().name} · window ${window.innerWidth}×${window.innerHeight}`
+    let installed = false; try { installed = ['standalone', 'fullscreen', 'minimal-ui'].some(m => window.matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true; } catch (e) { /* ignore */ }
+    add('start', `${how} · version ${window.ChronoVersion || '?'} · ${device().name} · ${installed ? 'installed app' : 'browser tab'} · window ${window.innerWidth}×${window.innerHeight}`
       + (navigator.deviceMemory ? ` · device memory ${navigator.deviceMemory} GB` : '') + ` · data ${Math.round(data / 1024)} KB`
       + (document.wasDiscarded ? ' · THE BROWSER HAD DISCARDED THIS PAGE TO FREE MEMORY' : '') + ` · before this: ${lastEnd}`);
     try { if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => add('info', `storage used ${Math.round((e.usage || 0) / 1048576)} MB of ${Math.round((e.quota || 0) / 1048576)} MB`)).catch(() => {}); } catch (e) { /* ignore */ }
