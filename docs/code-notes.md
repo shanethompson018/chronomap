@@ -418,14 +418,26 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   previous session ended. Shown in Library → Problems log; "Load the logs of my other devices" reads the Boox's
   log on the PC after a sync.
 - AGENDA section 11 (log read 19 Dec 2026): on the Boox the page gets `pagehide` soon after it is hidden and
-  starts afresh later; no errors. `alive.seen` only gives the minute of the close, and nothing records
-  Back (the app pushes no history entries, so Back leaves the app). 11.6 and 11.7 are proposed for both.
+  starts afresh later; no errors. Since 11.6 `pagehide` writes a `closed` line (how long off screen, or
+  "while on screen"); a page closed while visible gets `pagehide` before `visibilitychange`, so the hidden
+  line is skipped once `alive.closed` is set. The start line says installed app or browser tab. Kind `back`
+  lines come from `App.initBack`.
 
 ## js/app.js
 
 - Size: `App.size()`, `chronomap.size`. Sidebar fold: `chronomap.side`. Session restore: `chronomap.session`
   (12 hours) through each tab's `getState` / `setState`.
 - `gotoMarker` / `backHTML`: the trail when a tied name is tapped in a marker's information.
+- Android's Back (11.7): `App.back()` closes the newest open thing and returns what it did in words; the order
+  is `UI.topModal(false)`, pick mode (`MapView.pickHasWork()` asks first), `UI.topModal(true)` (side panels),
+  the full-screen editor (`body.editing`), `MapView.closeBubble()`, then a parked editor (`Editor.isParked()`,
+  unpark) or the PC drawer. `UI.modal` keeps the open dialogs in `modals`; a new kind of overlay that is not a
+  `UI.modal` must be added to `back()` or Back will pass it by. `initBack` (Android or a coarse pointer only)
+  keeps `BACK_STEPS` history entries `{ cmBack: n }` under the page, topped up in capture-phase touch, click
+  and key handlers and never from `popstate`: Chrome skips entries added without a touch, and does not count
+  an earlier touch straight after a Back. `popstate` with a lower `cmBack` is one press of Back. To test:
+  call `App.back()` directly; for the entries, `resize_window` preset mobile (it sends an Android user agent),
+  reload, dispatch a `pointerup`, then `history.back()`. The real button's skipping cannot be tested there.
 - Offline cache: skipped on localhost (see `tools/dev_server.py`); on the live site a new release reloads the
   page by itself unless something is being edited, and never on the very first install.
 

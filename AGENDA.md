@@ -7,7 +7,9 @@ cross items off as they land. We go through it one item at a time.
 
 - **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
   error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
-  the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are proposed.
+  the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are built
+  (19 Dec, version 2026-12-19 18:01), not checked on the Boox. Waiting to hear whether the closing has
+  stopped; if not, his next log names the second of each close and every press of Back.
 - **12.4 / design step C:** the lifetime rule. Built 25 Nov 2026 as 22.2 (see section 22), as a check
   and a limit; it gives no window to a fact that has no date and no tie.
 - **Section 17:** an automatic journey ("Starts at" / "Ends at"). 17.1 built 25 Nov 2026; not checked on
@@ -483,15 +485,33 @@ in Library → Problems log on the PC.
 * The app has no handling of Android's Back at all (no history entries), so Back from the map, from the
   full-screen marker editor or from a dialog leaves and closes the app.
 
-Not known from the log: which of Back, the task switcher or the Boox itself closed it. Proposed, not built:
+Not known from the log: which of Back, the task switcher or the Boox itself closed it.
 
-- [ ] **11.6 A sharper log.** A line at the second the page is closed, saying how long it had been off
-      screen; a line each time Back is pressed; the first line of a session says whether it runs as the
-      installed app.
-- [ ] **11.7 Back stays inside the app.** Android's Back closes what is open (a dialog, a bubble, placing
-      or drawing on the map, the full-screen marker editor, asking first where there is unsaved typing as
-      the ✕ does today); with nothing open it does nothing. Leaving the app is by Home or the task
-      switcher, which do not close it.
+- [x] **11.6 A sharper log. Built 19 Dec 2026.** A line at the second the page is closed, saying how long
+      it had been off screen ("CLOSED the page was closed after 4 s off screen", or "while on screen");
+      the first line of a session says "installed app" or "browser tab". The line for each press of Back
+      came with 11.7.
+- [x] **11.7 Back stays inside the app. Built 19 Dec 2026.** Android's Back closes the newest thing that
+      is open, in this order: a dialog (the newest first); placing or drawing on the map (asking first
+      when points have been drawn or an outline changed); a side panel (Picture overlay, Edges of the
+      border); the full-screen marker editor (asking first where there is unsaved typing, as its Close
+      does); the information bubble on the map; a minimised editor comes back, and a second Back closes
+      it. With nothing open it does nothing and a short note says so ("Press Home to leave Chrono Map").
+      Leaving the app is by Home or the task switcher, which do not close it.
+
+Built notes (19 Dec): Back is a step back in the browser's history and the app had none, so it now keeps
+six spare steps under the page and tops them up at every touch; each press uses one. Chrome only counts
+steps added while the page is being touched, and not straight after a Back, which leaves two gaps: Back
+pressed before the screen has been touched at all after the app opens still leaves the app, and so does a
+seventh Back in a row with no touch between. Only on a touch device (Android, or a finger as the pointer);
+a PC window is unchanged, since a spare step there would put a back arrow in its title bar. Not asked for
+but added: the short note when nothing is open, so Back does not seem dead. Tested on the test copy at
+the tablet size with E-ink on and at the PC size by calling the Back handler in every state above, and
+with the pane pretending to be an Android phone for the spare steps (used up one by one, topped up by a
+touch, kept across a reload, a step forward not taken for a Back). **Not checked on the Boox, and what
+the Boox's own Back button or swipe does cannot be tried from here**: the test used the browser's own
+step back, which Chrome treats more kindly than the button. If the closing goes on, the log now says
+whether Back was pressed just before each close.
 
 ## 12. Time gaps: dates known only as "after this" and "before that" (raised 19 Nov 2026, built 19 Nov 2026 as 14.1 to 14.3; 12.4 still open)
 

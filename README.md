@@ -94,6 +94,12 @@ The Google side lives in a Google Cloud project owned by the same account; its c
 * **Placing on top of what is there.** While you place a point, draw a route or an area, or move a pin
   or a corner, the pins, routes and areas already on the map let your click through, so the new one can
   go exactly where another already is. Their information bubbles open again when the step ends.
+* **Back stays inside the app (tablet).** Android's Back, by button or by swipe, closes whatever is open:
+  a dialog, a step of placing or drawing on the map, a side panel, the marker editor, an information
+  bubble. It asks first where typing or a drawing would be lost. When the editor is minimised, Back
+  brings it back. With nothing open, Back does nothing and a short note says so; leave the app with Home
+  or the task switcher. Before, Back left the app and Android closed it, so it started afresh next
+  time. One gap: Back pressed before the screen has been touched at all after opening still leaves.
 * **Tied names are links.** In a marker's information, tap the name of anyone it is tied to and that
   marker's information opens, with a **← Back** button to where you came from. On the Map tab, a marker
   with nothing placed on the map shows its information in a dialog.
