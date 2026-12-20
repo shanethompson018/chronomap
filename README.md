@@ -328,7 +328,9 @@ manuscripts have no ISBN and are typed by hand as before.
   zoom: while the area is large enough on screen the pins sit at their full spacing; as you zoom out
   they draw closer together so they stay within the area; and as soon as the outermost pin would
   cross the area's outline they become **one pin showing how many there are** ("8", labelled "8 in
-  Canaan"). Pins never spill over the edge of their area. Tap
+  Canaan"). Pins never spill over the edge of their area. **An area carries its own name too** (with
+  *Labels* ticked), in slanted letters: on its middle, or above the pins when some sit inside it; it
+  uses the name in force at the slider's date and moves with the border. Tap
   that pin for the list of names: a name zooms in until the pins have room and opens that marker's
   bubble, and *Zoom in to spread them out* does the same without opening one. Zooming in by hand
   separates them again. Ties to a marker under a shared pin are drawn to that pin.

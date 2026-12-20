@@ -295,6 +295,17 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   alike. `same` = every member at the identical point: zooming cannot part them, so the bubble has no zoom
   button and `expandGroup` opens the marker's information instead. `spread` is the pixel distance used to
   work out how far to zoom. Clustering over a wider radius is not built.
+- An area's name (30.1): `buildArea(..., label)` adds a non-interactive marker (`.area-name` holding a
+  `.pin-label.area-label`, `zIndexOffset` -1000 so pins draw over it) to the area's feature group. `upsert`
+  passes `{ name, lift }` only when `showLabels`; the label is part of the area's `sig`, so it is rebuilt
+  when the name, the tick or the lift changes. `areaLift()` (from `refresh`): 0 = nothing inside, the name
+  sits on the centre; a positive number = pixels above the centre, clearing the fan (`fanRing(n - 1) * step +
+  PIN_R + 3`, set as the label's `bottom`); -1 = the pins share one counted pin, which names the area, so no
+  label. `areaNamePoint()` is `Store.centroid` (now exported; the same centre the pins fan out from), or,
+  when that lies outside the outline and nothing sits inside, the best of a 15 x 15 grid by `clearance()`.
+  With a grade badge and no pins the label goes to the badge's point (the plain mean of the corners) with
+  the class `under`. In `css/style.css` the E-ink rule for `.area-label` must stay after the one for
+  `.pin-label` (same weight; the later one wins).
 - Explicit edit modes: `editShape`, `movePoint` (`pick.type` 'edit' / 'move'). An area's `where` carries
   `extent`, `rough`, `extentRough`, drawn by `buildArea`.
 - While `#map` has the class `picking` (`pickPoint`, `drawShape`) or `editing` (`editShape`, `movePoint`),

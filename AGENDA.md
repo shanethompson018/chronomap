@@ -23,7 +23,11 @@ cross items off as they land. We go through it one item at a time.
   Not checked on the Boox. A place passed is recorded in the wording only until 17.3 draws a line
   through the places.
 - **Section 20:** markers inside a marker (an army, a country, a company), with exclusions. His answers
-  are recorded (25 Nov 2026); steps 20.1 and 20.2 proposed; waiting for his go-ahead to build.
+  are recorded (25 Nov 2026); steps 20.1 and 20.2 proposed; waiting for his go-ahead to build. On 19 Dec
+  he made his own fact type "Members" for the group's side and asked how it sits beside "Member of": see
+  the note at the end of section 20 (what 20.1 must recognise).
+- **Section 30:** an area shows its name on the map, like a pin. Built 19 Dec 2026; not checked on the
+  Boox. Names of areas and pins can still overlap each other where they are close; nothing sorts that out.
 - **Section 21:** editing a time gap after it is saved. Built 25 Nov 2026 (an Edit button on every time
   gap); not checked on the Boox.
 - **Section 22:** less typing and automatic checks. 22.1 to 22.3 (Until before From, the lifetime rule,
@@ -929,6 +933,25 @@ Proposed steps (put to him 25 Nov, awaiting his go-ahead):
       member but the exceptions.
 
 The "3 things" in his message of 25 Nov was a typo: there were two.
+
+**His own fact type "Members" (seen in his export of 19 Dec 2026; nothing built).** He made a fact type
+"Members" for the group's side: no date, one role "Member" with the tie type "Member of", tie direction
+"this marker → the other marker". He uses it on an army (its four kings) and on a battle (the army and
+the people it fought). He asked how it sits beside the built-in "Member of". Answer given to him:
+
+* Both make a tie of the type "Member of", so they are the same thing seen from the two ends: "Member of"
+  is entered on the member, "Members" on the group. The app does nothing more with either yet (20.1 and
+  20.2 are not built): members do not follow the group.
+* His role's direction is the wrong way round: the tie reads "the army is a member of the king". Advice:
+  Library → Fact types → Members → Tie direction "the other marker → this marker", "On their marker as"
+  "Member of", and tick "has a date" and "has an end date" so that a membership is a spell.
+* Not for who fought in a battle: once 20.1 is built, a member is wherever its group is. Advice: a role on
+  "Took place" instead (tie type "Present at", the other marker → this marker).
+
+**For whoever builds 20.1:** recognise a membership by the tie it makes (tie type "Member of", `lt_member`),
+whichever way the fact is entered: the member is the "from" end of the derived tie. Do not key on the fact
+type id `ft_member`, or his "Members" facts would not count. A "Members" fact names several members in one
+fact, so one fact is one shared spell for all of them.
 
 ## 21. Editing a time gap (asked 25 Nov 2026, built 25 Nov 2026)
 
@@ -1845,3 +1868,30 @@ with the second journey now "between 2081 BC and 1746 BC". Not checked on the Bo
       the first one follows it; a birth with both ends and one with typed dates are unchanged. Not
       checked on the Boox. Not seen with his own data: Sarai should now show along her journeys, fainter
       than Abram and Lot until her birth has an earliest.
+
+## 30. An area shows its name on the map (asked 19 Dec 2026, built 19 Dec 2026)
+
+His words: "Please have areas show the name of the marker similar to the points."
+
+Before: a pin had its name under it (the "Labels" tick under the map); an area showed its name only when
+the mouse was held over it, which a tablet cannot do.
+
+- [x] **30.1 The area's name on the area.** As built:
+  * With "Labels" ticked, every area on the map carries its name in the same small box a pin's name has,
+    in slanted letters (and with a dashed frame in E-ink) so that it is not taken for a pin's name.
+  * The name is the one in force at the slider's date ("Also named"), and it moves with the border when
+    the border changes.
+  * Where it sits: on the middle of the area. When pins sit inside the area, above them. When the area
+    has a grade badge and no pins, just under the badge. When the middle of the outline falls outside it
+    (a crescent), at the point inside that is farthest from the edges.
+  * When the pins inside share one counted pin, that pin's own label ("3 in Canaan") names the area and
+    the area's own name is left out, so it is not said twice.
+  * The name cannot be tapped: a tap on it goes through to the area.
+  * Not done: nothing keeps the names of areas and pins from overlapping each other.
+
+  Tested on the test copy with `T-` areas and pins, removed afterwards (15 markers, 22 fact types): a plain
+  area (name on the middle), one with a grade (under the badge), one pin inside (name 6 pixels above the
+  pin), four pins inside (above the fan; zoomed out, the counted pin "4 in T-…" and no second name), a
+  crescent (name inside the outline), a border change and a later name in 1750 (name and place follow the
+  slider), "Labels" unticked (no names), a tap on the name (reaches the area). At 930 x 1240 with E-ink:
+  13px, dashed frame, nothing scrolls sideways. No errors. Not checked on the Boox.
