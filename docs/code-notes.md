@@ -129,6 +129,24 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   With no date, `date` is the middle of the window (or its one end) for ordering only. `whenText` / `whenLabel`
   word a date or its window ("between X and Y", "after X", "before X").
 - `sexOf(m)` falls back to a Sex / Gender field.
+- Members follow their group (20.1): `deriveMembers(d, links)` is the **last** step of `derive` (it needs every
+  marker's finished moves, and `m.start` / `m.end`, which `deriveMirrors` may still set). A membership = a derived
+  tie whose type passes `Facts.memberTie` (id `lt_member` or name "Member of"), member = `fromId`, whichever
+  fact type made it; never test `ft_member`. Only a pin member is carried. For a pin group each located move
+  of the group that falls inside a spell is **copied** onto the member: id `<moveId>~in~<groupId>~<n>`,
+  `viaGroup` (the direct group), `srcFact` (the fact it comes from, kept through nesting), `sharedFrom` (the
+  marker that fact is on, or the group). For a group that is not a pin the copy is one move `atMarkerId:
+  group`. The copies sit in `m.moves` like any place, so the map, `positionAt`, `whereRows` and the Gantt need
+  no rule of their own: "the newest place wins" is simply the existing handover to the next dated move. What
+  `copies()` adds to that: spells are merged where they overlap and cut to the group's life; a copy is cut at
+  the spell's ends (a `dateEnd` at Until); an own move with a `dateEnd` is a block (no copy inside it, a new
+  copy dated at its end); `jOf(c)` groups the copies of one journey and an own dated move after the first of
+  them and up to the last drops the rest ("left the party"); a copy with a `dateEnd` is cut where an own move
+  begins inside it; a copy on the same day as an own move (or both undated) is dropped. No copy from a fact
+  that itself places the member (`named`: its owner and every role with `goes`). `place(M)` does a group's
+  own groups first; ties on a circle are removed before anything is placed. Year-only dates: an Until is
+  taken to the end of its year (`Dates.toDays(x, true)`), a From to its start, so a copy dated at an Until
+  sorts at the start of that year.
 
 ## js/relations.js
 
@@ -295,6 +313,11 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   alike. `same` = every member at the identical point: zooming cannot part them, so the bubble has no zoom
   button and `expandGroup` opens the marker's information instead. `spread` is the pixel distance used to
   work out how far to zoom. Clustering over a wider radius is not built.
+- Members on the shared pin (20.1): the host of a stack is also the group whose members are in it (`o.mv.viaGroup
+  === it.m.id`); of several hosts, one that is not itself there as a member of another. `groupPopup` lists
+  "Members elsewhere at this date": for every marker on the pin (and the area itself for an area's counted
+  pin), the ties to it that pass `Facts.memberTie`, are active at the slider's date, and whose member has a
+  pin of its own (`primary`) that is not on this pin.
 - An area's name (30.1): `buildArea(..., label)` adds a non-interactive marker (`.area-name` holding a
   `.pin-label.area-label`, `zIndexOffset` -1000 so pins draw over it) to the area's feature group. `upsert`
   passes `{ name, lift }` only when `showLabels`; the label is part of the area's `sig`, so it is rebuilt
@@ -350,6 +373,9 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - `UI.whereRows(m)` is the list as data (one entry per place: its move, where the stay begins and ends,
   which rule ended it, its length); `UI.whereItems` words it and `js/gantt.js` draws it. Change the rule
   in `whereRows` only.
+- A move with `viaGroup` (20.1) is worded "with (group), as a member" in `whereItems`, in the Location line of
+  `markerInfoHTML` and in the Gantt's place bars; "as a member" alone when the place is the group itself (an
+  area). A single undated place is listed when it comes from a group (otherwise one undated place is not).
 
 ## js/timeline.js
 

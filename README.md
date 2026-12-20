@@ -341,6 +341,31 @@ manuscripts have no ISBN and are typed by hand as before.
   When zooming in can part them the bubble says so and offers *Zoom in to spread them out*; markers at
   the very same place stay under the one pin at every zoom. Pins inside an area keep their own fan
   and counted pin, described above.
+* **Members follow their group.** A marker that is a member of a group (an army, a company, a household,
+  a country) is wherever the group is, with nothing more entered on the member. A membership is any tie of
+  the type *Member of*, entered from either side: the fact "Member of" on the person, or a fact type of
+  your own on the group (such as "Members") whose role has the tie type "Member of" and the tie direction
+  "the other marker → this marker". With no dates it counts for all time; with From and Until it is one
+  spell; leaving and rejoining is two facts. A group that has a Begins or an Ends has members only while it
+  exists.
+  * Every place of the group is a place of the member too: a "Located at" or "Moved to" on the group, and
+    each part of a journey the group travels on (the start, the way, each stop, the end).
+  * On the map the group and the members who are with it share the one numbered pin, named after the
+    group ("Army +4"). Its bubble lists them, and under **Members elsewhere at this date** the members
+    who have a pin somewhere else. A name drops off the pin at the membership's Until and comes back at
+    the next From.
+  * The member's information lists these places under "Where and when", each marked "with (group), as a
+    member". The Gantt tab's place bars say the same.
+  * A member's own place and the group's place: the newest wins, as for any two places (a place lasts
+    until its own Until, and with no Until, until the next dated place; the group's next move counts as
+    one). A place of the member's own with a From **and** an Until always holds between those dates, and
+    afterwards the member is with the group again. An own dated place during a journey of the group means
+    they left the party for the rest of that journey. On the same day, or with no date on either, the
+    member's own place wins. To keep someone away for good, end the membership or give their own place an
+    Until.
+  * Groups inside groups follow in the same way. Two groups each entered as a member of the other follow
+    neither. A group drawn as an area does not move: its members are shown inside it.
+  * Someone who is also named as a traveller on the group's journey is placed by the journey alone.
 * **A party that travels together.** In Library → Fact types, each role has a tick **they go there too**.
   A fact of that type that has a place then puts everyone named in the role at that place as well, over
   the fact's dates. So a journey is entered once: a fact type such as "Moved to" with a role "Took with

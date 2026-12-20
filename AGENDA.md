@@ -22,10 +22,13 @@ cross items off as they land. We go through it one item at a time.
   journey), 19.2 (who makes which part: "joins at" / "leaves at") and 19.3 ("Part of" a longer journey).
   Not checked on the Boox. A place passed is recorded in the wording only until 17.3 draws a line
   through the places.
-- **Section 20:** markers inside a marker (an army, a country, a company), with exclusions. His answers
-  are recorded (25 Nov 2026); steps 20.1 and 20.2 proposed; waiting for his go-ahead to build. On 19 Dec
-  he made his own fact type "Members" for the group's side and asked how it sits beside "Member of": see
-  the note at the end of section 20 (what 20.1 must recognise).
+- **Section 20:** markers inside a marker (an army, a country, a company), with exclusions. **20.1 (members
+  follow the group) built 20 Dec 2026**; not checked on the Boox. For it to work on his Genesis 14 army,
+  his own fact type "Members" needs its tie direction turned round (Library → Fact types → Members → "the
+  other marker → this marker"); until then the army is the member and follows its kings. Still open:
+  **20.2** (a fact on the group that applies to its members, with an "Except" box), proposed, waiting for
+  his go-ahead; and whether the weighing rule of 20.1 suits him (the newest place wins: see "20.1 as
+  planned").
 - **Section 30:** an area shows its name on the map, like a pin. Built 19 Dec 2026; not checked on the
   Boox. Names of areas and pins can still overlap each other where they are close; nothing sorts that out.
 - **Section 21:** editing a time gap after it is saved. Built 25 Nov 2026 (an Edit button on every time
@@ -882,7 +885,7 @@ settled while building:
 Tested on the test copy with throwaway markers at the PC size and the tablet size (E-ink on); not checked
 on the Boox itself.
 
-## 20. Markers inside a marker: an army and its people (raised 25 Nov 2026, under discussion)
+## 20. Markers inside a marker: an army and its people (raised 25 Nov 2026; 20.1 built 20 Dec 2026; 20.2 proposed)
 
 The user's words: "Say a marker is an army that includes multiple markers of people. If the army marker
 moves, it moves everyone with it. But we also need a way to exclude people within the marker moving, for
@@ -923,10 +926,10 @@ First thoughts (not put to him yet, nothing decided):
 
 Proposed steps (put to him 25 Nov, awaiting his go-ahead):
 
-- [ ] **20.1 Members follow the group.** Membership is a fact with from and until, entered from either
+- [x] **20.1 Members follow the group.** Membership is a fact with from and until, entered from either
       side (on the person: member of the army; on the army: its members). While a member, a marker is
       wherever the group is unless a fact of its own says otherwise. Groups inside groups follow in the
-      same way.
+      same way. Built 20 Dec 2026: see "20.1 as planned" and "20.1 as built" below.
 - [ ] **20.2 Facts that apply to the members.** A tick on the fact type, "applies to its members", and an
       "Except" box on the fact. Only those who are members at the fact's date are reached. Each member's
       information shows the line as coming from the group's fact. A "Died" on the army then ends every
@@ -952,6 +955,82 @@ the people it fought). He asked how it sits beside the built-in "Member of". Ans
 whichever way the fact is entered: the member is the "from" end of the derived tie. Do not key on the fact
 type id `ft_member`, or his "Members" facts would not count. A "Members" fact names several members in one
 fact, so one fact is one shared spell for all of them.
+
+### 20.1 as planned (20 Dec 2026; his go-ahead: he asked for it to be built)
+
+What changes on screen. It is a change to the app only: he still enters every marker, membership and place.
+
+* **A member is where its group is.** While a marker is a member of a group, each place of the group is a
+  place of the member too: a "Located at" or "Moved to" on the group, and every part of a Journey the group
+  travels on (the start, the way, each stop, the end). Nothing has to be entered on the member.
+* **What counts as a membership:** any tie of the type "Member of", from either side ("Member of" on the
+  person, or his "Members" on the group). The member is the end the tie starts from, so the direction of
+  the role must be right. A membership with no dates counts for all time; with From and Until it is one
+  spell; two facts are two spells. A group that has a Begins or Ends has members only while it exists.
+* **On the map** the group and the members who are with it share the numbered pin of section 18, named
+  after the group ("Army +4"). A member who is elsewhere at that date has a pin of its own there, and the
+  shared pin's bubble names it under "Members elsewhere at this date".
+* **In the member's information**, "Where and when" lists the group's places like its own, each marked
+  "with (group), as a member". The Gantt tab's place bars say the same.
+* **Groups inside groups** follow in the same way (a company in an army: the army's places reach the
+  company, and through it the company's people). Two groups each entered as a member of the other follow
+  neither.
+* **A group that is an area** (a country): its members are drawn inside it, with the fan and counted pin
+  of section 10.
+
+How a member's own place and the group's place are weighed (decided here; easy to change if he wants):
+
+1. The app's one rule for places stays: a place lasts until its own Until date, and with no Until, until the
+   next dated place. For a member, the group's places and the day a membership begins count as "the next
+   dated place". So the newest one wins: the army's next move takes everyone along, as in his words "if the
+   army marker moves, it moves everyone with it".
+2. A place of the member's own with a From **and** an Until always holds between those two dates, whatever
+   the group does. After its Until the member is with the group again.
+3. A place of the member's own dated during a journey of the group means they left the party, as for a
+   named traveller (section 17): they stay there for the rest of that journey. The group's next separate
+   place or journey takes them along again.
+4. On the same day, or when neither has a date, the member's own place wins.
+5. To keep someone away for good: end the membership (Until), or give their own place an Until. (An
+   "Except" box on the group's fact is 20.2, not built.)
+6. At a membership's Until the name drops off the group's pin, as settled on 25 Nov. The member is then not
+   drawn until a place of their own, or the next membership, says where they are.
+7. Someone named as a traveller on the group's own journey is placed by that journey alone, as before.
+
+Steps: `Facts.derive` gets a last step that copies the group's places to its members (nothing is stored
+or synced); the wording in `js/ui.js` and `js/gantt.js`; the shared pin's name and bubble in `js/map.js`.
+
+### 20.1 as built (20 Dec 2026)
+
+Built as planned above. What to know beyond the plan:
+
+* **His "Members" fact type must point the right way.** As he made it, the tie runs from the army to each
+  king, so the army is the member and would be drawn where its kings are. Library → Fact types → Members
+  → Tie direction "the other marker → this marker". His use of "Members" on a battle (who fought) would
+  put the army at the battle's place for as long as the battle exists; the advice of 19 Dec stands (a role
+  on "Took place" instead).
+* A membership tie is known by the tie type's id `lt_member` or its name "Member of", so a tie type he
+  renames still counts and one he makes himself with that name counts too.
+* A marker in two groups at once goes by the newest place of either group.
+* An own place with no date gives way to the group's first dated place. An own dated place gives way to
+  the group's next dated place after it. This is rule 1; it is what makes a king with "Located at" his own
+  city, and an army with a dated journey, travel with the army.
+* Not built: the "elsewhere" list is on the shared numbered pin only. When the group's pin stands alone
+  (every member is elsewhere), its bubble is the ordinary information and names no members elsewhere.
+  The Location line of a marker's information still names a place after that place's Until (it always
+  has, for any place with an Until); the map and "Where and when" are right.
+* With dates given as years only, a member is shown both on the way and at the end place during the year
+  the journey ends, exactly as the group itself is.
+
+Tested on the localhost copy with `T-` records, at tablet size (930 × 1240, E-ink on) and PC size, no
+console errors, test copy restored (15 markers): membership entered on the member and on the group (a
+`T-Members` fact type), and on both at once (one spell, one pin); no dates, From and Until, two spells
+(the name leaves the pin and comes back); an own place with no date, dated before the group's move, dated
+with an Until (away, then back with the group), dated with no Until (away until the group's next move); a
+group on a journey with a stop (start, way, stop, way, end) and one without stops; a member with an own
+place during the journey (left the party); a member also named as a traveller with "leaves at"; a group
+inside a group; two groups each a member of the other; a group with Begins and Ends; a group drawn as an
+area; BC years; the shared pin's name, count and bubble with "Members elsewhere"; the "Where and when"
+wording and the Gantt bars. **Not checked on the Boox.**
 
 ## 21. Editing a time gap (asked 25 Nov 2026, built 25 Nov 2026)
 
