@@ -305,7 +305,7 @@ window.MapView = (() => {
       }
       let fan = 0;
       if (it.geo.inside) { fan = insideCount.get(it.geo.inside) || 0; insideCount.set(it.geo.inside, fan + 1); }
-      const rec = upsert(it.m, it.mv, it.geo, it.opacity, fan, lay ? lay.step : FAN_STEP);
+      const rec = upsert(it.m, it.mv, it.geo, it.opacity, fan, lay ? lay.step : FAN_STEP, it.m.kind === 'area' ? areaLift(it.m.id, insideTotal, layout) : 0);
       rec.weight = it.weight;
       keep.add(it.m.id); keepKeys.add(rec.key);
       const cur = primary.get(it.m.id);
@@ -536,7 +536,32 @@ window.MapView = (() => {
   }
   function hideInside() { if (hoverLayer) { map.removeLayer(hoverLayer); hoverLayer = null; } }
 
-  function upsert(m, mv, geo, opacity, fan, step) {
+  // Where an area's name goes when pins sit inside it: so many pixels above the area's centre that it clears
+  // them. 0 = nothing inside, the name sits on the centre. -1 = the pins share one counted pin, whose own label
+  // ("3 in Judah") already names the area.
+  function areaLift(areaId, insideTotal, layout) {
+    const n = insideTotal.get(areaId) || 0;
+    if (!n) return 0;
+    const lay = layout.get(areaId);
+    if (lay && lay.collapsed) return -1;
+    return Math.round(fanRing(n - 1) * (lay ? lay.step : FAN_STEP)) + PIN_R + 3;
+  }
+  // The point an area's name is centred on: the centre its pins fan out from (Store.centroid). When nothing sits
+  // inside and that centre falls outside the outline (a crescent), the point inside it farthest from the edges.
+  function areaNamePoint(coords, lift) {
+    const c = Store.centroid(coords);
+    const pts = coords.map(p => ({ x: +p[1], y: +p[0] }));
+    if (!c || lift > 0 || pts.length < 3 || clearance({ x: c[1], y: c[0] }, pts) > 0) return c;
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    let best = c, room = 0;
+    const N = 16;
+    for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) {
+      const p = { x: x0 + ((x1 - x0) * i) / N, y: y0 + ((y1 - y0) * j) / N }, r = clearance(p, pts);
+      if (r > room) { room = r; best = [p.y, p.x]; }
+    }
+    return best;
+  }
+  function upsert(m, mv, geo, opacity, fan, step, lift) {
     const color = Store.displayColor(m), icon = Store.displayIcon(m);
     const key = m.id + '|' + mv.id;
     let rec = layers.get(key);
@@ -561,14 +586,16 @@ window.MapView = (() => {
     } else if (m.kind === 'area') {
       // an area is a group: the certain core (fill), its edges (solid where firm, dashed with a soft band where
       // rough), and optionally the largest possible extent as a lighter dashed outline
-      const sig = JSON.stringify([geo.coords, geo.extent, geo.rough, geo.extentRough, color, opacity.toFixed(2), m.name, mv.confidence, mv.reason]);
+      const name = Store.nameAt(m, ignoreTime ? null : t);
+      const label = showLabels && lift >= 0 ? { name, lift: lift || 0 } : null; // the area's name, drawn like a pin's
+      const sig = JSON.stringify([geo.coords, geo.extent, geo.rough, geo.extentRough, color, opacity.toFixed(2), m.name, mv.confidence, mv.reason, label]);
       if (!rec) {
         const group = L.featureGroup();
         group.bindTooltip(m.name, { sticky: true });
         bindPopup(group, m.id); group.addTo(map);
         rec = { key, markerId: m.id, kind: 'area', layer: group, sig: '' }; layers.set(key, rec);
       }
-      if (rec.sig !== sig) { buildArea(rec.layer, geo, color, opacity, mv); rec.sig = sig; }
+      if (rec.sig !== sig) { buildArea(rec.layer, geo, color, opacity, mv, label); rec.sig = sig; }
     } else {
       const coords = geo.coords.map(c => [+c[0], +c[1]]);
       const style = { color, weight: 4, opacity: 0.85 * opacity };
@@ -598,11 +625,22 @@ window.MapView = (() => {
       }
     }
   }
-  function buildArea(group, geo, color, opacity, mv) {
+  function buildArea(group, geo, color, opacity, mv, label) {
     group.clearLayers();
+    let badgeAt = null;
     if (mv && mv.confidence) {
       const c = geo.coords.reduce((a, p) => [a[0] + +p[0], a[1] + +p[1]], [0, 0]);
-      group.addLayer(L.marker([c[0] / geo.coords.length, c[1] / geo.coords.length], { icon: L.divIcon({ className: 'pin-badge-only', html: UI.gradeBadgeHTML(mv.confidence, mv.reason), iconSize: [16, 16], iconAnchor: [8, 8] }), interactive: false }));
+      badgeAt = [c[0] / geo.coords.length, c[1] / geo.coords.length];
+      group.addLayer(L.marker(badgeAt, { icon: L.divIcon({ className: 'pin-badge-only', html: UI.gradeBadgeHTML(mv.confidence, mv.reason), iconSize: [16, 16], iconAnchor: [8, 8] }), interactive: false }));
+    }
+    if (label) {
+      // The name is not tappable (a tap goes through to the area) and sits under the pins. With pins inside the
+      // area it stands above them; with a grade badge and no pins, just under the badge; otherwise on the centre.
+      const under = badgeAt && !label.lift;
+      const at = under ? badgeAt : areaNamePoint(geo.coords, label.lift);
+      const cls = label.lift ? ' up' : under ? ' under' : '';
+      const html = `<div class="pin-label area-label${cls}" style="opacity:${Math.max(0.4, opacity).toFixed(2)}${label.lift ? `;bottom:${label.lift}px` : ''}">${UI.esc(label.name)}</div>`;
+      if (at) group.addLayer(L.marker(at, { icon: L.divIcon({ className: 'area-name', html, iconSize: [0, 0], iconAnchor: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: -1000 }));
     }
     const core = geo.coords.map(c => [+c[0], +c[1]]);
     if (geo.extent && geo.extent.length >= 3) {

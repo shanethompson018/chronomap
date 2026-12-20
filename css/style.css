@@ -158,6 +158,11 @@ body.eink .edit-mid span { background: #fff; border: 2px solid #000; }
   position: absolute; top: 30px; left: 50%; transform: translateX(-50%); white-space: nowrap;
   font-size: calc(12px * var(--fs)); background: rgba(0,0,0,.65); color: #fff; padding: 1px 6px; border-radius: 4px; pointer-events: none;
 }
+/* an area's name on the map: a pin's label without the pin, centred on the area (or above the pins inside it) */
+.area-name { background: none; border: none; }
+.area-label { top: 0; transform: translate(-50%, -50%); font-style: italic; }
+.area-label.up { top: auto; transform: translateX(-50%); }
+.area-label.under { top: 10px; transform: translateX(-50%); }
 .leaflet-popup-content-wrapper { background: var(--bg2); color: var(--text); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0,0,0,.5); }
 .leaflet-popup-tip { background: var(--bg2); }
 .leaflet-popup-content { margin: 10px 12px; }
@@ -501,6 +506,7 @@ body.eink .marker-row { padding: 10px 12px; border-bottom: 1px solid #ccc; }
 body.eink .marker-row.off { opacity: .6; }
 body.eink .check-list label { padding: 5px 0; }
 body.eink .pin-label { background: #fff; color: #000; border: 1px solid #000; font-size: calc(13px * var(--fs)); }
+body.eink .area-label { border-style: dashed; }
 body.eink .pin-dot { border-color: #000; }
 body.eink .leaflet-popup-content-wrapper, body.eink .leaflet-popup-tip { background: #fff; color: #000; }
 body.eink .leaflet-popup-content-wrapper { border: 2px solid #000; border-radius: 4px; }
