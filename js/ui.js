@@ -227,6 +227,7 @@ window.UI = (() => {
       if (pos.atMarkerId) where = 'at / in ' + where;
       if (pos.date) where += ` <span class="muted">(${pos.when && (pos.dateKnown === false || (pos.dateMin && pos.dateMax && pos.dateMin !== pos.dateMax)) ? 'from ' + esc(pos.when) : 'since ' + esc(Dates.formatInput(pos.date))})</span>`;
       if (pos.journeyOf) { const o = pos.sharedFrom ? Store.marker(pos.sharedFrom) : null; where += ` <span class="muted">· ${pos.journeyEnd ? 'the end of' : pos.journeyStart ? 'the start of' : pos.journeyStop ? 'a stop in' : 'on the way in'} the ${esc(pos.factLabel)} fact${o ? ' on ' + esc(o.name) : ''}</span>`; }
+      if (pos.viaGroup) { const g = Store.marker(pos.viaGroup); if (g) where += ` <span class="muted">· with ${esc(Store.displayName(g))}, as a member</span>`; } // 20.1: the place comes from the group
       rows.push([t == null ? 'Latest location' : 'Location', where, 0]);
     } else if (m.moves.length && t != null) {
       rows.push(['Location', '<span class="muted">not on the map at this time</span>', 0]);
@@ -310,7 +311,7 @@ window.UI = (() => {
   function whereRows(m) {
     if (!m || m.kind !== 'pin') return [];
     const moves = Store.sortedMoves(m).filter(Store.hasLocation);
-    if (!moves.length || (moves.length < 2 && !moves[0].date && !moves[0].dateEnd && !moves[0].journeyOf)) return []; // one place with nothing to say about when
+    if (!moves.length || (moves.length < 2 && !moves[0].date && !moves[0].dateEnd && !moves[0].journeyOf && !moves[0].viaGroup)) return []; // one place with nothing to say about when
     const ranged = (a, b) => !!(a && b && a !== b);
     return moves.map((mv, i) => {
       const r = { mv, ends: !!mv.ends, fromStart: false, start: '', startMin: '', startMax: '', startKnown: false, startSaid: '', end: '', endMin: '', endMax: '', endKnown: false, endSaid: '', endBy: '', len: '' };
@@ -340,7 +341,9 @@ window.UI = (() => {
       if (at) place = link(at);
       else if (mv.coords && mv.coords.length) place = 'on the way' + (mv.label ? ` (${esc(mv.label)})` : owner ? ` (${link(owner)})` : '');
       else place = mv.label ? esc(mv.label) : `${(+mv.lat).toFixed(2)}, ${(+mv.lng).toFixed(2)}`;
-      const src = mv.journeyOf || owner ? `the ${esc(mv.factLabel)} fact${owner ? ' on ' + link(owner) : ''}` : esc(mv.factLabel || ''); // which fact puts them there
+      const grp = mv.viaGroup && Store.marker(mv.viaGroup); // 20.1: a place of the group this marker is a member of
+      const fact = mv.journeyOf || owner ? (mv.factLabel ? `the ${esc(mv.factLabel)} fact${owner && owner !== grp ? ' on ' + link(owner) : ''}` : '') : esc(mv.factLabel || ''); // which fact puts them there
+      const src = grp ? (at === grp ? 'as a member' : `with ${link(grp)}, as a member${fact ? ' · ' + fact : ''}`) : fact;
       // the place where the marker ends (died at Haran) is not a stay: it is said as what it is
       if (mv.ends) return `<li><strong>${place}</strong> · ${esc(low(mv.factLabel || 'ended'))} here${mv.when ? ' · ' + esc(mv.when) : ''}</li>`;
       const from = r.fromStart ? 'from the beginning' : 'from ' + esc(r.startSaid);

@@ -402,8 +402,17 @@ window.MapView = (() => {
     const title = g.stack ? `${g.ids.length} markers on this spot` : `${g.ids.length} markers in ${g.name}`;
     const why = !g.stack ? 'They share one pin at this zoom. Zoom in and they spread out inside the area.'
       : canZoom ? 'They are too close to tell apart at this zoom, so they share one pin. Zoom in and they part.'
-      : host ? `${host.name} and the markers located at it share one pin. Tap a name for its information.`
+      : host ? `${host.name} and the markers located at it, or members of it, share one pin. Tap a name for its information.`
       : 'They are at the same place, so they share one pin. Tap a name for its information.';
+    // 20.1: members of the group who are somewhere else on the map at the slider's date
+    const tt = time();
+    // (of every group on this pin, and of the area itself for an area's counted pin)
+    const away = [], seenAway = new Set(g.ids);
+    for (const gid of (g.stack ? g.ids : [g.areaId, ...g.ids])) for (const l of Store.linksOf(gid)) {
+      if (l.toId !== gid || seenAway.has(l.fromId) || !Facts.memberTie(Store.linkType(l.typeId)) || !Store.linkActiveAt(l, tt) || !primary.has(l.fromId)) continue;
+      const m = Store.marker(l.fromId), of = Store.marker(gid);
+      if (m && of) { seenAway.add(m.id); away.push({ m, of }); }
+    }
     return UI.h('div', { class: 'info' },
       UI.h('div', { class: 'info-name' }, title),
       UI.h('div', { class: 'info-cat' }, why),
@@ -412,6 +421,9 @@ window.MapView = (() => {
         return m ? UI.h('li', {}, UI.h('span', { class: 'swatch sm', style: { background: Store.displayColor(m) } }, Store.displayIcon(m)), ' ',
           UI.h('a', { class: 'mlink', 'data-action': 'goto-marker', 'data-id': id, title: canZoom ? 'Zoom in to this marker and open its information' : 'Open its information' }, Store.displayName(m))) : null;
       })),
+      !away.length ? null : UI.h('div', { class: 'info-cat' }, 'Members elsewhere at this date:'),
+      !away.length ? null : UI.h('ul', { class: 'fact-list group-list' }, ...away.map(({ m, of }) => UI.h('li', {}, UI.h('span', { class: 'swatch sm', style: { background: Store.displayColor(m) } }, Store.displayIcon(m)), ' ',
+        UI.h('a', { class: 'mlink', 'data-action': 'goto-marker', 'data-id': m.id, title: 'Open its information' }, Store.displayName(m)), UI.h('span', { class: 'muted' }, ' · ' + Store.displayName(of))))),
       !canZoom ? null : UI.h('div', { class: 'info-actions' }, UI.h('button', { onclick: () => expandGroup(g) }, '🔍 Zoom in to spread them out')));
   }
   function upsertGroup(areaId, items, lay) {
@@ -458,7 +470,9 @@ window.MapView = (() => {
   }
   function upsertStack(s) {
     // the marker the others are located at (a town with the people in it) gives the pin its name and colour
-    const hostIt = s.items.find(it => s.items.some(o => o.mv.atMarkerId === it.m.id)) || null;
+    // (20.1: so does a group with the members who are with it; of a group inside a group, the outer one)
+    const hosts = s.items.filter(it => s.items.some(o => o.mv.atMarkerId === it.m.id || o.mv.viaGroup === it.m.id));
+    const hostIt = hosts.find(it => !hosts.some(o => o !== it && it.mv.viaGroup === o.m.id)) || hosts[0] || null;
     const first = hostIt || s.items[0];
     const ids = [...new Set([first.m.id, ...s.items.map(it => it.m.id)])];
     const key = 'stack|' + first.m.id + '|' + first.mv.id;
