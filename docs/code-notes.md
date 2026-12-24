@@ -162,6 +162,23 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   not copied when any own move stands at or before the journey's first dated move. Year-only dates: an Until is
   taken to the end of its year (`Dates.toDays(x, true)`), a From to its start, so a copy dated at an Until
   sorts at the start of that year.
+- Facts that apply to the members (20.2). `t.toMembers` on a fact type (not normalised: written as a boolean
+  by the fact type window, like `journey`; absent on types never saved since). `f.except` = marker ids
+  (`normFact` drops it when empty; `normalize` and `deleteMarker` clean it). `deriveMemberFacts(d, links)` runs
+  after `deriveMirrors` and **before** `deriveMembers`, because a group's Ends may come from the group above
+  it and `copies()` cuts spells to the group's life. `reached(idx, gid, f)` walks the membership ties down
+  from the group (`memberIndex`: group id -> ties), skipping `f.except` and ties not in force on the fact's
+  day (a year-only date counts as the whole year; no date = everyone); it does not use `groupsOf`, so
+  members of any kind count (an area too) and a circle only stops the walk. Each reached member gets an
+  entry in `mirrors` with `member: true` and `roleId: null` (every reader of `mirrors` shows it: the
+  information, the editor's "From other markers", Timeline, Gantt), and `start` / `end` with `startVia` /
+  `endVia` when no own fact begins / ends it. `Facts.reachedBy(d, gid, f)` / `Store.reachedBy(gid, f)` is the
+  same walk for the editor (`{}` as the fact = every member there ever is).
+- The Except box and places: in `deriveMembers`, `exc` (fact id -> ids). In `copies()` a seg whose fact
+  leaves the member out is kept when dated (`out: true`, and `left` notes the fact's first day) and a block
+  is added from that day to the next membership From, so the pieces are cut like a split and someone who
+  rejoins during the stay is there; an undated seg of such a fact is not made. `out` segs are not counted as
+  "the group says another place" for a conflict.
 
 ## js/relations.js
 
@@ -261,6 +278,12 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - The lifetime rule (design step C) is 22.2 above. The bar layout (step E) became the Gantt tab, `js/gantt.js`.
 
 ## js/editor.js
+
+- `renderExcept(i, t)` (20.2): the Except box of a fact. Shown when the marker being edited, or (for a fact
+  with a place) a marker in a role ticked "they go there too", has members, and the type is ticked "applies to
+  its members" or the fact has a place (`f.where`, `t.placeFrom`, `t.journey`). Members come from the saved
+  ties (`Store.reachedBy`), the fact's date from the draft. It sits in the Facts section, which may be closed
+  (`.ed-body.hidden`): a test must open the section before measuring.
 
 - A border change from the earlier border, two ways into the same thing: `changeBorderHere(markerId)` (the
   button in an area's information; makes a new fact dated at the slider) and, on a fact with an empty area

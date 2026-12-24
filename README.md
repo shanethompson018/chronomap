@@ -375,6 +375,21 @@ manuscripts have no ISBN and are typed by hand as before.
   * Groups inside groups follow in the same way. Two groups each entered as a member of the other follow
     neither. A group drawn as an area does not move: its members are shown inside it.
   * Someone who is also named as a traveller on the group's journey is placed by the journey alone.
+* **Facts that apply to the members, and the Except box.** In Library → Fact types, a fact type has a
+  tick **applies to its members**. A fact of that type entered on a group is then a fact of everyone who
+  is a member on its date (members of a member group too; a fact with no date reaches every member):
+  * It shows in each member's information, in the Timeline and the Gantt tab as "As a member of (group)",
+    with the group's date, source and grade. It is typed and corrected once, on the group.
+  * When the fact type begins or ends the marker, it begins or ends each member too: "Died in battle" on
+    the army ends every member. A member with a Begins or an Ends fact of their own keeps their own.
+  * The fact has an **Except** box naming the members it does not apply to. It offers only members of the
+    group, and the line under it says who the fact reaches. Leaving out a member group leaves out those
+    who are members only through it.
+  * The Except box is also on every fact that gives the group a place, ticked or not, because members
+    follow the group's places anyway. Someone left out of a move stays where the group was, and is away
+    from the group until a later "Member of" fact with a From date, as with a split.
+  * Membership decides who is reached, not where someone is: a member who has split from the group is
+    still reached unless you leave them out or end the membership.
 * **A party that travels together.** In Library → Fact types, each role has a tick **they go there too**.
   A fact of that type that has a place then puts everyone named in the role at that place as well, over
   the fact's dates. So a journey is entered once: a fact type such as "Moved to" with a role "Took with

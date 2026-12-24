@@ -25,9 +25,10 @@ cross items off as they land. We go through it one item at a time.
 - **Section 20:** markers inside a marker (an army, a country, a company), with exclusions. **20.1 (members
   follow the group) built 20 Dec 2026**; not checked on the Boox. For it to work on his Genesis 14 army,
   his own fact type "Members" needs its tie direction turned round (Library → Fact types → Members → "the
-  other marker → this marker"); until then the army is the member and follows its kings. Still open:
-  **20.2** (a fact on the group that applies to its members, with an "Except" box), proposed, waiting for
-  his go-ahead. **20.3 built 24 Dec 2026** after his answers ("yes and no"; "No, until I say so"): a
+  other marker → this marker"); until then the army is the member and follows its kings. **20.2 built
+  24 Dec 2026** on his "build 20.2": a tick on the fact type, "applies to its members", and an "Except"
+  box on the fact (also on every fact that gives the group a place: left out of a move = left behind).
+  Not checked on the Boox. **20.3 built 24 Dec 2026** after his answers ("yes and no"; "No, until I say so"): a
   place of the member's own at a different time splits them from the group until he says otherwise; at the
   same time it is a conflict the app does not choose in (listed under the conflicts button, drawn at both
   places, settled by grading). It replaces rules 1, 3 and 4 of "20.1 as planned". Not checked on the Boox.
@@ -887,7 +888,7 @@ settled while building:
 Tested on the test copy with throwaway markers at the PC size and the tablet size (E-ink on); not checked
 on the Boox itself.
 
-## 20. Markers inside a marker: an army and its people (raised 25 Nov 2026; 20.1 built 20 Dec 2026; 20.3 built 24 Dec 2026; 20.2 proposed)
+## 20. Markers inside a marker: an army and its people (raised 25 Nov 2026; 20.1 built 20 Dec 2026; 20.2 and 20.3 built 24 Dec 2026)
 
 The user's words: "Say a marker is an army that includes multiple markers of people. If the army marker
 moves, it moves everyone with it. But we also need a way to exclude people within the marker moving, for
@@ -932,10 +933,10 @@ Proposed steps (put to him 25 Nov, awaiting his go-ahead):
       side (on the person: member of the army; on the army: its members). While a member, a marker is
       wherever the group is unless a fact of its own says otherwise. Groups inside groups follow in the
       same way. Built 20 Dec 2026: see "20.1 as planned" and "20.1 as built" below.
-- [ ] **20.2 Facts that apply to the members.** A tick on the fact type, "applies to its members", and an
+- [x] **20.2 Facts that apply to the members.** A tick on the fact type, "applies to its members", and an
       "Except" box on the fact. Only those who are members at the fact's date are reached. Each member's
       information shows the line as coming from the group's fact. A "Died" on the army then ends every
-      member but the exceptions.
+      member but the exceptions. Built 24 Dec 2026: see "20.2 as planned" below.
 
 The "3 things" in his message of 25 Nov was a typo: there were two.
 
@@ -1117,6 +1118,79 @@ place left out); grading a conflict away while the window count follows; own pla
 dated journey (joins when it sets out, no start place); a traveller who leaves at a stop (split), one who
 makes the whole journey (follows the group's next move); a group drawn as an area (no conflict); a group
 inside a group and a loop, as before; BC years. **Not checked on the Boox.**
+
+### 20.2 as planned (24 Dec 2026; his go-ahead: "build 20.2")
+
+What he agreed on 25 Nov: a tick on the fact type, "applies to its members", and an "Except" box on the
+fact. What is decided here to make that buildable (each easy to change if he wants):
+
+1. **The tick** is in Library → Fact types → (a fact type) → "applies to its members". A fact of a ticked
+   type, entered on a group (a marker others are a member of), is a fact of every member too.
+2. **Who is reached:** everyone whose membership is in force on the fact's date (its From), by the
+   "Member of" tie, at any depth (the members of a member group too). A fact with no date reaches every
+   member, whenever they were one, because the app cannot tell. **A member who has split from the group
+   (20.3) is still a member and is still reached**: where they are does not decide it, the membership does
+   (a country or a people has members everywhere). Leave them out with the Except box, or end the
+   membership.
+3. **What "applies" means:** (a) the fact shows in the member's information, in the Timeline and the Gantt
+   tab, and in the editor's "From other markers" list, as "As a member of (group)", read-only, coming from
+   the group's fact with its date, source and grade; (b) when the fact type begins or ends the marker, it
+   begins or ends the member too ("Died in battle" on the army ends every member), **unless the member has
+   a Begins or an Ends fact of their own**, which is kept.
+4. **The Except box** is on the fact, in the marker editor. It lists only members of the group. It shows
+   on a fact of a ticked type, and on every fact that gives the group a place, because members follow the
+   group's places without any tick (20.1): that is "the wounded are left out of the move". Under it the
+   editor says who the fact reaches at its date.
+5. **Left out of a move** means left behind: the member stays where the group was, and is away from the
+   group from that date until he says otherwise (a later "Member of" From), as with a split in 20.3.
+6. Leaving out a member group leaves out everyone who is a member only through it.
+7. A fact on another marker that takes the group along (a journey entered on a route, the group in a role
+   ticked "they go there too") has the Except box too, for the place. The tick itself works only for facts
+   entered on the group.
+
+- [x] **20.2** Build the points above. Built 24 Dec 2026.
+
+As built, and what to know beyond the plan:
+
+* The tick is the last tick above "Roles" in the fact type's window. Library → Fact types lists a ticked
+  type with "applies to its members".
+* The line on a member reads "(date) · (fact) · As a member of: (group) · from (group)'s (fact) fact,
+  which applies to its members". Through a group inside a group: "As a member of (company), a member of:
+  (army)". The Span line of the information says "(as a member of (group))" when the Begins or Ends comes
+  from the group.
+* The Except box is a list to choose from, holding only members of the group (at any date, at any depth).
+  The line under it names who the fact reaches at its date as it stands, up to twelve names. It reads the
+  memberships as last saved: a member added in the same sitting shows after Save.
+* A member named in an Except box shows that fact under "Mentioned in" ("left out of it by its Except
+  box"). Deleting a marker takes it out of every Except box.
+* Left out of a move and rejoining during that stay (a later "Member of" From): the member is with the
+  group at that place from the From date.
+* A place of the member's own on the day of a move they are left out of is not a conflict (20.3): they are
+  left out, so only their own place counts.
+* Several group facts that end a member: the latest counts; that begin one: the earliest. This is the rule
+  a marker's own facts already follow.
+
+Not built, and limits:
+
+* The tick works only for a fact entered on the group itself, not for a group named in a role of a fact
+  on another marker.
+* The time gaps and the lifetime rule do not use a Begins or Ends that comes from the group: they read the
+  member's own facts only.
+* The line under the Except box of a place fact lists members by membership; a member who has split from
+  the group (20.3) is listed there too, though the map does not move them.
+* A ticked fact with a From and an Until reaches those who are members at its From.
+* Nothing asks "are you sure" when a ticked fact ends many members at once.
+
+Tested on the localhost copy with `T-` records at tablet size (930 × 1240, E-ink on) and PC size, no
+console errors, test copy restored (15 markers, 22 fact types): a ticked fact that ends, one that begins
+and a plain one, each reaching members by date (a membership with a From after the fact, one with an
+Until before it); an own Ends kept; a member left out; a member group left out with its own member; a
+group inside a group; an area as a member; a ticked fact with no date; left out of a move (stays, the
+group's later move does not take them), the same with a later membership From (back at that date), and
+with an own place on that day (no conflict); left out of a journey entered on a route marker; the Except
+box used and saved through the editor; unticking the fact type; deleting a marker named in an Except
+box; the lines in the information, the editor, the Timeline and the Gantt tab. **Not checked on the
+Boox.**
 
 ## 21. Editing a time gap (asked 25 Nov 2026, built 25 Nov 2026)
 
