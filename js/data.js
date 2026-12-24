@@ -272,7 +272,7 @@ window.DataTab = (() => {
     Store.markers().forEach(m => m.facts.forEach(f => used.set(f.typeId, (used.get(f.typeId) || 0) + 1)));
     for (const t of Store.factTypes().slice().sort((a, b) => a.name.localeCompare(b.name))) {
       const roles = t.roles.map(r => { const lt = Store.linkType(r.tieTypeId); return `${r.name} → ${lt ? lt.name : '(no tie)'}` + (r.mirror === false ? ' (not shown on theirs)' : ` (theirs: ${r.mirrorWord || Facts.defaultMirrorWord(t, r)})`) + (r.goes ? ' (they go there too)' : '') + (r.rules && r.rules.length ? ` (${r.rules.length} date rule${r.rules.length > 1 ? 's' : ''})` : ''); }).join(', ');
-      const implies = [t.begins ? 'begins' : null, t.ends ? 'ends' : null, t.journey ? 'a journey' : null, t.placeFrom ? 'place from ' + ((t.roles.find(r => r.id === t.placeFrom) || {}).name || '?') : null].filter(Boolean).join(', ');
+      const implies = [t.begins ? 'begins' : null, t.ends ? 'ends' : null, t.journey ? 'a journey' : null, t.toMembers ? 'applies to its members' : null, t.placeFrom ? 'place from ' + ((t.roles.find(r => r.id === t.placeFrom) || {}).name || '?') : null].filter(Boolean).join(', ');
       tb.append(h('tr', {},
         h('td', {}, t.name),
         h('td', { class: 'narrow' }, t.hasDate === false ? 'none' : (t.hasEnd ? 'from / until' : 'single')),
@@ -302,6 +302,7 @@ window.DataTab = (() => {
     const begins = h('input', { type: 'checkbox', checked: !!t.begins });
     const ends = h('input', { type: 'checkbox', checked: !!t.ends });
     const journey = h('input', { type: 'checkbox', checked: !!t.journey });
+    const toMembers = h('input', { type: 'checkbox', checked: !!t.toMembers });
     const outside = h('input', { type: 'checkbox', checked: t.outside != null ? !!t.outside : t.id === 'ft_named' });
     const details = h('input', { type: 'text', value: (t.details || []).join(', '), placeholder: 'e.g. Cause, Outcome, Age' });
     const rolesHost = h('div');
@@ -373,7 +374,7 @@ window.DataTab = (() => {
     const save = () => {
       if (!name.value.trim()) { UI.toast('Give the fact type a name', 'error'); return; }
       const data = { name: name.value.trim(), hasDate: hasDate.checked, hasEnd: hasEnd.checked, place: place.value, begins: begins.checked, ends: ends.checked,
-        details: details.value.split(',').map(s => s.trim()).filter(Boolean), roles: t.roles.filter(r => r.name.trim()), placeFrom: placeFrom.value || null, journey: journey.checked, outside: outside.checked };
+        details: details.value.split(',').map(s => s.trim()).filter(Boolean), roles: t.roles.filter(r => r.name.trim()), placeFrom: placeFrom.value || null, journey: journey.checked, outside: outside.checked, toMembers: toMembers.checked };
       const saved = existing ? Store.updateFactType(existing.id, data) : Store.addFactType(data);
       m.close(); cb && cb(saved);
     };
@@ -388,6 +389,8 @@ window.DataTab = (() => {
         journey, ' a journey: has a start place, an end place and places along the way ("Starts at", "Places along the way" and "Ends at" on the fact)')),
       h('div', { class: 'ed-row' }, h('label', { title: 'The app keeps a marker\'s facts between its Begins and its Ends by itself (the lifetime rule, Library → Time gaps). Tick this for a kind of fact that can be dated outside that, such as a name given after death.' },
         outside, ' may fall outside the lifetime of its marker (the lifetime rule leaves it alone)')),
+      h('div', { class: 'ed-row' }, h('label', { title: 'For a fact entered on a group: a marker that others are a member of (a tie of the type "Member of"). A fact of this type on the group is then a fact of everyone who is a member on its date: it shows in their information as coming from the group, and when this fact type begins or ends the marker it begins or ends each member too, unless they have such a fact of their own. The "Except" box on the fact names the members it does not apply to.' },
+        toMembers, ' applies to its members: a fact of this type on a group is a fact of every member at that date (the "Except" box on the fact leaves members out)')),
       h('div', { class: 'field' }, 'Roles (who else is involved; each makes a tie)', rolesHost),
       h('label', { class: 'field' }, 'Detail fields (comma separated)', details),
       h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'primary', onclick: save }, existing ? 'Save' : 'Create'), h('button', { onclick: () => { m.close(); cb && cb(null); } }, 'Cancel')));

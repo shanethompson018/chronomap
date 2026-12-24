@@ -310,8 +310,95 @@ window.Facts = (() => {
     const covered = journeys.length ? deriveJourneys(d, journeys) : new Set(); // "<factId>|<markerId>": placed by the longer journey instead
     deriveSiblings(d, links);
     deriveMirrors(d, covered);
+    deriveMemberFacts(d, links); // 20.2, before the places: a group's Ends may come from the group above it
     deriveMembers(d, links); // last: it reads every marker's finished places and its Begins / Ends
     d.links = links;
+  }
+
+  // ---------- facts that apply to the members (20.2) ----------
+  // A fact type ticked "applies to its members" (t.toMembers): a fact of it on a group is a fact of everyone who is
+  // a member of the group on the fact's date (the "Member of" tie, at any depth), except those the fact names in
+  // f.except (marker ids). Leaving out a member group leaves out those who are members only through it. A fact
+  // with no date reaches every member. Where a member is does not count (a split, 20.3, is still a member).
+  //  * Each reached member gets a line in `mirrors` (id "member|<factId>|<memberId>", `member: true`, `viaGroup` =
+  //    the group they are a member of on the way down), so it shows wherever a mirrored fact shows.
+  //  * A type that begins / ends the marker begins / ends the member too, unless a fact of the member's own is of
+  //    a type that begins / ends it (own facts are kept; so is a birth taken from a parent's fact). The earliest
+  //    Begins and the latest Ends of the group facts count, as with a marker's own. `startVia` / `endVia` = the
+  //    group; absent when not so.
+  // Nothing is stored. f.except also takes a member out of the places the fact gives the group (deriveMembers).
+  const memberIndex = (d, links) => { // group id -> the membership ties that point at it
+    const types = new Set(d.linkTypes.filter(memberTie).map(t => t.id)), idx = new Map();
+    for (const l of links) if (types.has(l.typeId) && l.fromId !== l.toId) { if (!idx.has(l.toId)) idx.set(l.toId, []); idx.get(l.toId).push(l); }
+    return idx;
+  };
+  function reached(idx, gid, f) { // Map(member id -> the group they are a member of, on the way down from gid)
+    const w = when(f), lo = w.date ? dayOf(w.date) : null, hi = w.date ? Dates.toDays(w.date, true) : null;
+    const exc = new Set(f.except || []), out = new Map();
+    const walk = g => {
+      for (const l of idx.get(g) || []) {
+        const id = l.fromId;
+        if (id === gid || out.has(id) || exc.has(id)) continue;
+        if (lo != null) { const a = l.start ? dayOf(l.start) : null, b = l.end ? Dates.toDays(l.end, true) : null; if ((a != null && a > hi) || (b != null && b < lo)) continue; } // not a member on that date
+        out.set(id, g);
+        walk(id);
+      }
+    };
+    walk(gid);
+    return out;
+  }
+  function deriveMemberFacts(d, links) {
+    for (const m of d.markers) { delete m.startVia; delete m.endVia; }
+    const ticked = new Set(d.factTypes.filter(t => t.toMembers).map(t => t.id));
+    if (!ticked.size) return;
+    const idx = memberIndex(d, links);
+    if (!idx.size) return;
+    const byId = new Map(d.markers.map(m => [m.id, m]));
+    const B = new Map(), E = new Map(); // member id -> the group facts that would begin / end it
+    const note = (map, id, x) => { if (!map.has(id)) map.set(id, []); map.get(id).push(x); };
+    for (const G of d.markers) {
+      if (!idx.has(G.id)) continue;
+      for (const f of G.facts || []) {
+        if (!ticked.has(f.typeId)) continue;
+        const t = typeOf(d, f), w = when(f);
+        let place = f.placeLabel || '';
+        if (!place && f.where && f.where.kind === 'marker') { const o = byId.get(f.where.markerId); place = o ? o.name : ''; }
+        else if (!place && f.where && f.where.kind === 'point') place = `${(+f.where.lat).toFixed(2)}, ${(+f.where.lng).toFixed(2)}`;
+        else if (!place && f.where && f.where.coords) place = `${f.where.coords.length}-point ${f.where.kind}`;
+        for (const [mid, via] of reached(idx, G.id, f)) {
+          const M = byId.get(mid); if (!M) continue;
+          const vg = byId.get(via);
+          M.mirrors.push({ id: `member|${f.id}|${mid}`, member: true, viaGroup: via, word: via === G.id ? 'As a member of' : `As a member of ${vg ? vg.name : '?'}, a member of`, roleId: null, markerId: G.id, factId: f.id, factTitle: factLabel(d, f), birth: false,
+            date: w.date || '', dateMin: w.min || '', dateMax: w.max || '', dateEnd: t.hasEnd ? (w.dateEnd || '') : '', dateEndMin: t.hasEnd ? (w.endMin || '') : '', dateEndMax: t.hasEnd ? (w.endMax || '') : '',
+            when: whenLabel(w, !!t.hasEnd), known: w.known, open: !w.known && !w.lo,
+            startAt: t.journey ? f.startAt || null : null, endAt: t.journey ? f.endAt || null : null, stops: t.journey && f.stops ? f.stops : null, joinAt: null, leaveAt: null, partOf: t.journey && f.partOf || null, covered: false, placed: false,
+            place, details: Object.assign({}, f.details || {}), note: f.note || '', sourceId: f.sourceId || null, page: f.page || '', confidence: f.confidence || '', reason: f.reason || '' });
+          if (t.begins) note(B, mid, { f, t, w, G });
+          if (t.ends) note(E, mid, { f, t, w, G });
+        }
+      }
+    }
+    const ownHas = (M, key) => (M.facts || []).some(f => (typeOf(d, f) || {})[key]);
+    for (const [mid, list] of B) {
+      const M = byId.get(mid);
+      if (M.start || ownHas(M, 'begins')) continue;
+      const x = list.filter(y => y.w.date && dayOf(y.w.date) != null).sort((a, b) => dayOf(a.w.date) - dayOf(b.w.date))[0];
+      if (!x) continue;
+      M.start = x.w.date; M.startMin = x.w.min || ''; M.startMax = x.w.max || ''; M.startLabel = factLabel(d, x.f);
+      M.startKnown = x.w.known; M.startWhen = said1(x.w); M.startVia = x.G.id;
+      if (!x.w.known && !x.w.lo) M.startOpen = true; else delete M.startOpen;
+    }
+    const val = x => (x.t.hasEnd ? (x.w.dateEnd || x.w.date) : x.w.date);
+    for (const [mid, list] of E) {
+      const M = byId.get(mid);
+      if (ownHas(M, 'ends')) continue;
+      const x = list.filter(y => val(y) && dayOf(val(y)) != null).sort((a, b) => dayOf(val(b)) - dayOf(val(a)))[0];
+      if (!x) continue;
+      const eu = !!(x.t.hasEnd && x.w.dateEnd);
+      M.end = val(x); M.endMin = (eu ? x.w.endMin : x.w.min) || ''; M.endMax = (eu ? x.w.endMax : x.w.max) || ''; M.endLabel = factLabel(d, x.f);
+      M.endKnown = eu ? x.w.knownEnd : x.w.known; M.endWhen = eu ? said2(x.w) : said1(x.w); M.endVia = x.G.id;
+      if (!M.endKnown && !(eu ? x.w.hiEnd : x.w.hi)) M.endOpen = true; else delete M.endOpen;
+    }
   }
 
   // ---------- members follow their group (20.1) ----------
@@ -341,7 +428,10 @@ window.Facts = (() => {
   //  * someone the group's fact itself places (a role ticked "they go there too", the pin the fact is on) gets no
   //    copy from that fact: the fact's own rules ("joins at", "leaves at", "part of") have already placed them;
   //  * at a spell's Until the copy ends (its `dateEnd`): the member drops off the group's pin and is not drawn
-  //    until a place of its own or the next spell says where it is.
+  //    until a place of its own or the next spell says where it is;
+  //  * left out of a fact (its Except box, f.except, 20.2): left behind from the day that fact first places the
+  //    group, until a membership From dated after it (a block, as for a split). The copy of where the group was
+  //    before simply goes on. An undated place of such a fact (a journey's start) is not copied at all.
   // A group that is not a pin (a country drawn as an area) does not move: its members are "at / inside" it for the
   // spell. Only a pin is carried. Groups inside groups: a group's own groups are done first, so its finished
   // places reach its members. Memberships that run in a circle (A in B, B in A) are all left out.
@@ -386,11 +476,13 @@ window.Facts = (() => {
     const hasPlace = mv => !!mv.atMarkerId || !!(mv.coords && mv.coords.length) || (mv.lat != null && mv.lng != null && mv.lat !== '' && mv.lng !== '');
     const named = new Map(); // fact id -> the markers the fact itself places: the marker it is on, everyone in a role ticked "they go there too"
     const isJourney = new Set(); // the ids of the facts of a journey type
+    const exc = new Map(); // fact id -> the markers its Except box names (20.2)
     for (const m of d.markers) for (const f of m.facts || []) {
       const t = typeOf(d, f), s = new Set([m.id]);
       if (t) for (const p of f.participants || []) { const r = t.roles.find(x => x.id === p.roleId); if (r && r.goes && p.markerId) s.add(p.markerId); }
       named.set(f.id, s);
       if (t && t.journey) isJourney.add(f.id);
+      if (f.except && f.except.length) exc.set(f.id, new Set(f.except));
     }
 
     const RANK = { high: 4, reasonable: 3, '': 2, low: 1, none: 0 }; // confidence, with "not graded" in the middle
@@ -434,19 +526,25 @@ window.Facts = (() => {
       const mine = own.filter(o => !gIds.has(o.id) && !o.overruled); // not the places a shared fact gives to both
       const mineDated = mine.filter(o => o.date && dayOf(o.date) != null).sort((a, b) => dayM(a) - dayM(b));
       // the group's stays: each place from its date to its own Until, else to the group's next dated place
-      const segs = [];
+      const segs = [], left = new Map(); // left: fact id -> the day it first places the group, for a member it leaves out
       if (G.kind === 'pin') {
         const gm = G.moves.filter(hasPlace).sort((a, b) => cmp(dayM(a), dayM(b)));
         gm.forEach((g, i) => {
           if (g.ends || g.atMarkerId === M.id) return; // where the group ended is not a stay; the group at the member itself
           const src = factOf(g);
+          let out = false; // left out of this fact (20.2)
           if (named.has(src) && named.get(src).has(M.id)) return;
+          if (exc.has(src) && exc.get(src).has(M.id)) { // named in its Except box: a dated stay is kept for the block below to cut, so that someone who rejoins during it is there
+            if (!(g.date && dayOf(g.date) != null)) return;
+            left.set(src, Math.min(left.has(src) ? left.get(src) : POS, dayM(g)));
+            out = true;
+          }
           if (g.journeyStart) { // the start of a journey is for someone nothing else places before it sets out
             const from = Math.min(...gm.filter(x => x !== g && factOf(x) === src && x.date).map(dayM));
             if (own.some(o => dayM(o) <= from)) return;
           }
           const e = endOf(g), nx = e ? null : gm.slice(i + 1).find(x => x.date && dayOf(x.date) != null && sameTrack(x, g));
-          segs.push({ g, src, s: startOf(g), e, en: e ? e.day : nx ? dayOf(nx.date) : POS });
+          segs.push({ g, src, s: startOf(g), e, en: e ? e.day : nx ? dayOf(nx.date) : POS, out });
         });
       } else if (ls.length) {
         const l = ls[0];
@@ -467,7 +565,7 @@ window.Facts = (() => {
       const blocks = []; // { d, e, eP, sP, conf }: no copy from d to e; conf = nothing chosen, the copies there are unsure
       for (const o of mine) {
         const od = dayM(o), eOwn = endOf(o);
-        const starts = pieces.filter(p => p.x === od && !p.drop && !samePlace(p.sg.g, o)); // the group says another place from the same day
+        const starts = pieces.filter(p => p.x === od && !p.drop && !p.sg.out && !samePlace(p.sg.g, o)); // the group says another place from the same day
         let verdict = 'own';
         if (starts.length && G.kind === 'pin') {
           const tie = tieAt(od), a = rank(o.confidence), b = rank(tie.confidence);
@@ -501,6 +599,8 @@ window.Facts = (() => {
         const dd = Math.min(...on), join = joins.find(j => j.day > dd);
         blocks.push({ d: dd, e: join ? join.day : POS, eP: join || null, sP: null, conf: false });
       }
+      // left out of a fact of the group (20.2): left behind, until a later membership From
+      for (const dd of left.values()) { const join = joins.find(j => j.day > dd); blocks.push({ d: dd, e: join ? join.day : POS, eP: join || null, sP: null, conf: false }); }
       blocks.sort((a, b) => cmp(a.d, b.d));
       for (const b of blocks) pieces = pieces.flatMap(p => {
         if (p.drop || b.e <= p.x || b.d >= p.y) return [p];
@@ -936,5 +1036,5 @@ window.Facts = (() => {
     return key ? DEFAULTS_BY_CATEGORY[key] : [];
   }
 
-  return { ensureSeeds, migrateV2, derive, memberTie, partLinks, journeyOrder, when, whenText, whenLabel, factLabel, defaultTypeIdsFor, sexOf, siblingWord, defaultMirrorWord, mirrorWordFor, TIE_DEFAULTS };
+  return { ensureSeeds, migrateV2, derive, memberTie, reachedBy: (d, gid, f) => reached(memberIndex(d, d.links || []), gid, f), partLinks, journeyOrder, when, whenText, whenLabel, factLabel, defaultTypeIdsFor, sexOf, siblingWord, defaultMirrorWord, mirrorWordFor, TIE_DEFAULTS };
 })();

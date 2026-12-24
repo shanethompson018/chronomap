@@ -220,6 +220,9 @@ window.UI = (() => {
     const span = [];
     if (m.start) span.push(`${esc(m.startLabel || 'Begins')} ${esc(m.startKnown === false && m.startWhen ? m.startWhen : Dates.formatRange(m.start, m.startMin, m.startMax))}`);
     if (m.end) span.push(`${esc(m.endLabel || 'Ends')} ${esc(m.endKnown === false && m.endWhen ? m.endWhen : Dates.formatRange(m.end, m.endMin, m.endMax))}`);
+    const viaSaid = id => { const g = id && Store.marker(id); return g ? ` <span class="muted">(as a member of ${esc(Store.displayName(g))})</span>` : ''; }; // 20.2: begun / ended by a fact of the group
+    if (m.start && m.startVia) span[0] += viaSaid(m.startVia);
+    if (m.end && m.endVia) span[span.length - 1] += viaSaid(m.endVia);
     if (span.length) rows.push(['Span', span.join(' · '), 0]);
     const pos = Store.positionAt(m, t);
     if (pos && Store.hasLocation(pos)) {
@@ -257,7 +260,7 @@ window.UI = (() => {
     const mentions = Store.mentionsOf(m.id).filter(x => !mirroredFacts.has(x.fact.id));
     if (mentions.length) {
       out += `<h4>Mentioned in (${mentions.length})</h4><ul class="fact-list">` + mentions.map(x => {
-        const how = x.roles.length ? `as ${esc(x.roles.join(', '))}` : x.asPlace ? 'as the place' : x.asStart ? 'as where it starts' : x.asEnd ? 'as where it ends' : x.asStop ? 'as a stop on the way' : x.asPass ? 'as a place it passes' : 'as a part of the journey entered on this marker';
+        const how = x.roles.length ? `as ${esc(x.roles.join(', '))}` : x.asPlace ? 'as the place' : x.asStart ? 'as where it starts' : x.asEnd ? 'as where it ends' : x.asStop ? 'as a stop on the way' : x.asPass ? 'as a place it passes' : x.asExcept ? 'left out of it by its Except box' : 'as a part of the journey entered on this marker';
         return `<li><a class="mlink" data-action="goto-marker" data-id="${esc(x.marker.id)}">${esc(x.marker.name)}</a> · ${esc(Store.factTitle(x.fact))}${x.fact.date ? ` <span class="muted">${esc(Dates.formatInput(x.fact.date))}</span>` : ''} <span class="muted">(${how})</span></li>`;
       }).join('') + '</ul>';
     }
@@ -445,7 +448,7 @@ window.UI = (() => {
     if (mi.confidence) line += ' ' + gradeBadgeHTML(mi.confidence, mi.reason);
     if (mi.note) line += ` <span class="muted">– ${esc(mi.note)}</span>`;
     if (mi.sourceId) line += ' ' + citeHTML(mi.sourceId, mi.page);
-    line += ` <span class="muted mirror-from">from ${esc(o.name)}'s ${esc(mi.factTitle)} fact${mi.placed ? ', which also places this marker' : mi.covered ? '; the longer journey it is part of places this marker' : ''}</span>`;
+    line += ` <span class="muted mirror-from">from ${esc(o.name)}'s ${esc(mi.factTitle)} fact${mi.member ? ', which applies to its members' : mi.placed ? ', which also places this marker' : mi.covered ? '; the longer journey it is part of places this marker' : ''}</span>`;
     return opts.bare ? line : `<li class="mirror" title="Shown here from ${esc(o.name)}'s marker; edit it there">${line}</li>`;
   }
 

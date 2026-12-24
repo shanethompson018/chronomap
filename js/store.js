@@ -119,6 +119,9 @@ window.Store = (() => {
     // a short journey that is part of a longer one names the longer journey's fact; absent when not set
     if (o.partOf && o.partOf.markerId && o.partOf.factId) o.partOf = { markerId: o.partOf.markerId, factId: o.partOf.factId }; else delete o.partOf;
     if (o.noRules) o.noRules = true; else delete o.noRules; // this fact is let off its type's date rules (27.1); absent when not
+    // 20.2: the members of the group this fact does not apply to (marker ids); absent when none
+    if (Array.isArray(o.except)) o.except = [...new Set(o.except.filter(Boolean))];
+    if (!o.except || !o.except.length) delete o.except;
     return o;
   }
   // A place along a journey (fact.stops, in the order travelled). `at` is a marker or a point picked on the map.
@@ -213,6 +216,7 @@ window.Store = (() => {
         f.participants = f.participants.filter(p => has('markers', p.markerId) && p.markerId !== m.id);
         if (f.where && f.where.kind === 'marker' && (!has('markers', f.where.markerId) || f.where.markerId === m.id)) f.where = null;
         for (const k of ['startAt', 'endAt']) if (f[k] && (!has('markers', f[k]) || f[k] === m.id)) delete f[k];
+        if (f.except) { f.except = f.except.filter(x => has('markers', x) && x !== m.id); if (!f.except.length) delete f.except; }
         if (f.stops) { f.stops = f.stops.filter(s => s.at.kind !== 'marker' || (has('markers', s.at.markerId) && s.at.markerId !== m.id)); if (!f.stops.length) delete f.stops; }
         if (f.partOf) { const lm = d.markers.find(x => x.id === f.partOf.markerId); if (f.partOf.factId === f.id || !lm || !(lm.facts || []).some(x => x.id === f.partOf.factId)) delete f.partOf; } // the longer journey is gone
         const stopIds = new Set(stopsOf(f).map(s => s.id)); // "joins at" / "leaves at" must name a stop that is still there
@@ -577,7 +581,8 @@ window.Store = (() => {
         const along = (f.stops || []).find(s => s.at.kind === 'marker' && s.at.markerId === markerId); // or stops here / passes here
         const asStop = !!along && along.kind === 'stop', asPass = !!along && along.kind === 'pass';
         const asPart = !!(f.partOf && f.partOf.markerId === markerId); // a shorter journey that is part of one entered here
-        if (roles.length || asPlace || asStart || asEnd || along || asPart) out.push({ marker: m, fact: f, roles, asPlace, asStart, asEnd, asStop, asPass, asPart });
+        const asExcept = (f.except || []).includes(markerId); // named in its Except box (20.2)
+        if (roles.length || asPlace || asStart || asEnd || along || asPart || asExcept) out.push({ marker: m, fact: f, roles, asPlace, asStart, asEnd, asStop, asPass, asPart, asExcept });
       }
     }
     return out;
@@ -631,6 +636,7 @@ window.Store = (() => {
       f.participants = f.participants.filter(p => p.markerId !== id);
       if (f.where && f.where.kind === 'marker' && f.where.markerId === id) { f.where = null; touch(m); }
       for (const k of ['startAt', 'endAt']) if (f[k] === id) { delete f[k]; touch(m); }
+      if (f.except && f.except.includes(id)) { f.except = f.except.filter(x => x !== id); if (!f.except.length) delete f.except; touch(m); }
       if (f.partOf && f.partOf.markerId === id) { delete f.partOf; touch(m); }
       if (f.stops && f.stops.some(s => s.at.kind === 'marker' && s.at.markerId === id)) { f.stops = f.stops.filter(s => !(s.at.kind === 'marker' && s.at.markerId === id)); if (!f.stops.length) delete f.stops; touch(m); }
       if (f.participants.length !== before) touch(m);
@@ -863,7 +869,7 @@ window.Store = (() => {
     refKey, parseRefKey, sameRef, factRef, slotOwner, refExists, slotValue, slotRange, isPinned, isUndetermined, derivedInfo, setPinned, setUndetermined, pinValue,
     slotLabel, slotShort, slotsOfMarker, stopsOf, stopName, factTitle, mentionsOf, relationsFor, relationsOfRef, addRelation, addRelations, updateRelation, deleteRelation, applySolved, applyWindows, slotTyped,
     addFactType, updateFactType, deleteFactType,
-    sortedMoves, hasLocation, positionAt, visibleAt, linkActiveAt, firstDay, timeRange, placeConflicts: () => S.placeConflicts || [],
+    sortedMoves, hasLocation, positionAt, visibleAt, linkActiveAt, firstDay, timeRange, placeConflicts: () => S.placeConflicts || [], reachedBy: (gid, f) => Facts.reachedBy(S, gid, f),
     addMarker, updateMarker, deleteMarker, resolveMove, centroid,
     addCategory, updateCategory, deleteCategory, addLinkType, updateLinkType, deleteLinkType,
     addSource, updateSource, deleteSource, setSetting,

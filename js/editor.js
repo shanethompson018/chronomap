@@ -495,7 +495,7 @@ window.Editor = (() => {
         const when = mi.when ? mi.when + ' · ' : ''; // the date, or its window: never the middle of a window
         return h('div', { class: 'card fact-card mirror-card' },
           h('div', { class: 'row' },
-            h('span', {}, when, h('strong', {}, mi.factTitle), ' · ', h('strong', {}, mi.word + ': '), o.name, mi.place ? ' · ' + mi.place : '', UI.journeyText(mi) ? ' · ' + UI.journeyText(mi) : '', UI.partText(mi.stops, mi) ? ' · ' + UI.partText(mi.stops, mi) : '', h('span', { class: 'muted' }, ` · from ${o.name}'s ${mi.factTitle} fact${mi.placed ? ', which also places this marker' : mi.covered ? '; the longer journey it is part of places this marker' : ''}`)),
+            h('span', {}, when, h('strong', {}, mi.factTitle), ' · ', h('strong', {}, mi.word + ': '), o.name, mi.place ? ' · ' + mi.place : '', UI.journeyText(mi) ? ' · ' + UI.journeyText(mi) : '', UI.partText(mi.stops, mi) ? ' · ' + UI.partText(mi.stops, mi) : '', h('span', { class: 'muted' }, ` · from ${o.name}'s ${mi.factTitle} fact${mi.member ? ', which applies to its members' : mi.placed ? ', which also places this marker' : mi.covered ? '; the longer journey it is part of places this marker' : ''}`)),
             h('button', { type: 'button', class: 'small narrow', title: `Open ${o.name} to edit that fact`, onclick: () => open(o.id) }, '✏️ ' + o.name)));
       }).filter(Boolean)];
   }
@@ -529,6 +529,7 @@ window.Editor = (() => {
         h('div', { class: 'fact-rules-list' }, `Date rules of the ${t.name} fact type (Library → Fact types): ` + ruled.flatMap(r => r.rules.filter(u => u.at !== 'until' || t.hasEnd).map(u => Relations.ruleText(u, t.hasEnd, 'the ' + r.name))).join('; ') + '.'),
         h('label', { title: 'Tick this when the rules do not fit this one fact. The rules stay on the fact type and go on holding for every other fact of this type.' }, off, ' does not follow its type\'s date rules')));
     }
+    { const ex = renderExcept(i, t); if (ex) card.append(ex); } // 20.2
     // details
     const detailKeys = [...new Set([...(t.details || []), ...Object.keys(f.details || {})])];
     if (detailKeys.length || true) {
@@ -786,6 +787,36 @@ window.Editor = (() => {
     const tie = Store.linkType(role.tieTypeId);
     return h('div', { class: 'fact-role' }, h('div', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, role.name, tie ? h('span', { class: 'muted' }, ` · tie: ${tie.name}`) : h('span', { class: 'muted' }, ' · no tie type set'),
       role.goes ? h('span', { class: 'muted', title: 'Set in Library → Fact types. Everyone named here is placed where this fact is, over its dates.' }, ' · they go there too') : null), ...items, row(adder));
+  }
+  // 20.2: the members a fact does not apply to (f.except). Shown for a fact on a group (a marker others are a member
+  // of) whose type is ticked "applies to its members", and for any fact that gives a group a place, because members
+  // follow the group's places. A group here is the marker being edited, and for a place also everyone in a role
+  // ticked "they go there too". Members are read from the saved ties; the fact's date from the draft.
+  function renderExcept(i, t) {
+    const f = draft.facts[i];
+    const places = !!(f.where || t.placeFrom || t.journey);
+    const groups = [];
+    if (id && (t.toMembers || places)) groups.push(id);
+    if (places) for (const p of f.participants) { const r = t.roles.find(x => x.id === p.roleId); if (r && r.goes && p.markerId && !groups.includes(p.markerId)) groups.push(p.markerId); }
+    const cur = f.except || [];
+    const all = new Map(), now = new Map(); // every member there ever is; those this fact reaches as it stands
+    for (const g of groups) { for (const k of Store.reachedBy(g, {}).keys()) all.set(k, g); for (const k of Store.reachedBy(g, f).keys()) now.set(k, g); }
+    groups.forEach(g => { all.delete(g); now.delete(g); });
+    if (!all.size && !cur.length) return null;
+    const nm = k => { const o = Store.marker(k); return o ? Store.displayName(o) : '?'; };
+    const set = list => { if (list.length) draft.facts[i].except = list; else delete draft.facts[i].except; render(); };
+    const opts = [...all.keys()].filter(k => !cur.includes(k)).map(k => [k, nm(k)]).sort((a, b) => a[1].localeCompare(b[1]));
+    const adder = opts.length ? UI.select([['', cur.length ? '+ another member to leave out…' : 'leave out a member…'], ...opts], '') : null;
+    if (adder) adder.addEventListener('change', () => { if (adder.value) set([...cur, adder.value]); });
+    const names = [...now.keys()].map(nm).sort((a, b) => a.localeCompare(b));
+    const said = names.length ? names.slice(0, 12).join(', ') + (names.length > 12 ? ` and ${names.length - 12} more` : '') : 'no one';
+    const what = t.toMembers ? (places ? 'Applies to, and takes along' : 'Applies to') : 'Go there too, as members';
+    return h('div', { class: 'fact-role fact-except' },
+      h('div', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' }, title: 'Members of the group that this fact leaves out. Someone left out of a place stays where the group was, and is away from the group until a later "Member of" fact with a From date.' },
+        'Except', h('span', { class: 'muted' }, t.toMembers ? ' · members this fact does not apply to' : ' · members who do not go: they stay where the group was')),
+      ...cur.map(k => row(h('div', { style: { alignSelf: 'center' } }, nm(k)), h('button', { type: 'button', class: 'small narrow', title: 'Take out of the exceptions', onclick: () => set(cur.filter(x => x !== k)) }, '✕'))),
+      adder ? row(adder) : null,
+      h('div', { class: 'muted fact-except-who', style: { fontSize: 'calc(11px * var(--fs))' } }, `${what}${Facts.when(f).date ? '' : ' (no date: every member, whenever they were one)'}: ${said}.`));
   }
   function renderAddFact() {
     const sel = typeSelect(null, v => { addFact(v); });
