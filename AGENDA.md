@@ -5,6 +5,10 @@ cross items off as they land. We go through it one item at a time.
 
 ## Still open (kept current; everything else below is built or decided)
 
+- **Section 31:** repairs from the review of 24 Dec 2026 (the report: `docs/review-2026-12-24.md`). **31.1
+  (the marker you are editing follows a sync) built 24 Dec 2026** (version 14:44); not checked on the Boox. Both devices must
+  have opened the new version for it to hold. The rest of the report waits for him; its own order is at the
+  top of the report, and questions D1 to D7 need his answers.
 - **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
   error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
   the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are built
@@ -2134,3 +2138,93 @@ the mouse was held over it, which a tablet cannot do.
   crescent (name inside the outline), a border change and a later name in 1750 (name and place follow the
   slider), "Labels" unticked (no names), a tap on the name (reaches the area). At 930 x 1240 with E-ink:
   13px, dashed frame, nothing scrolls sideways. No errors. Not checked on the Boox.
+
+## 31. Repairs from the review of 24 Dec 2026
+
+He asked for the whole app to be gone through: the logic, the programming, and anything else that would
+improve it. The report is `docs/review-2026-12-24.md` (A bugs, B likely bugs, C risks to the data, D
+questions for him, E improvements). Nothing in it is decided until it stands here. Asked whether the first
+repair should be the facts lost when he saves after a sync, he said: "Yes, start there" (24 Dec 2026).
+
+- [x] **31.1 The marker you are editing follows a sync** (C1 in the report). Built 24 Dec 2026, version
+  2026-12-24 14:44.
+
+  **What was wrong.** The editor works on a copy of the marker. When a sync changed that marker, the copy
+  stayed as it was, and Save wrote it back whole, without a word:
+  * a fact typed on the other device was recorded as removed and disappeared from both devices;
+  * a fact removed on the other device came back on both (a second road to what section 26 repaired);
+  * a correction made there (a verse, a date) was undone.
+
+  Syncs do run while a marker is open: just after the app opens, on coming back to it, after a time gap is
+  saved, and with the Sync button.
+
+  **31.1 as planned** (told to him before building): the editor remembers the marker as it was when it was
+  opened. When a sync changes that marker, the new facts, the corrections and the removals go into the editor
+  beside his own unsaved changes. Only a fact he removed himself is recorded as removed. A bar at the top of
+  the editor says what arrived. The same repair should settle A7 ("Use this" undone by Save) and A8 (the
+  question about unsaved changes when there are none).
+
+  **31.1 as built:**
+  * What he has not touched follows the other device; what he has touched stays. This holds box by box, not
+    fact by fact: he can type a note on Born while the other device corrects its date, and both are kept. A
+    date goes together with its earliest and latest, a place with its name, a source with its page, a grade
+    with its reason.
+  * **The bar** says, for example, "From your other device: Born (source); Note (removed); Located at Beta
+    (new)." It stays until OK is pressed or the marker is closed.
+  * **The same box changed on both devices:** his stays in the form and the bar shows the two: "Born, date:
+    1705 here, 1730 on the other device. Save keeps what is here. Closing without saving keeps what the other
+    device has."
+  * **Removed there, changed here:** the fact stays, and the bar says so. If a time gap had worked out its date,
+    that date is blank now, because the time gap went with the fact; the bar says that too. **Removed here,
+    changed there:** it stays removed, and the bar says so. The same holds for a field with its source and grade,
+    and for a place along a journey.
+  * **A journey's places put in another order on both devices:** his order stays, and the bar says so. A stop he
+    dated here, made "a place passed" there, stays a stop, and the bar says so.
+  * **A date that a time gap works out** is always the time gap's. If he had typed another, the bar says it.
+  * **When the form changes:** once nothing has been tapped or typed for about a second. On the PC the cursor
+    stays in its box. On the tablet the form waits until he leaves the box he is typing in, or the keyboard
+    would close. During a step on the map or a dialog it waits until that is done. Save never waits: whatever
+    has arrived goes in first, and the bar shows it after the Save. (On the PC, Save pressed in the middle of
+    a map step, with something waiting, asks him to finish that step first.)
+  * **An unsaved edit that the app puts back** after it was stopped is treated the same way: what arrived in
+    the meantime goes in beside it.
+  * **A7 and A8 are settled by it.** "Use this" in the conflicts window now also changes the open form, and a
+    time gap no longer counts as an unsaved change.
+
+  **What it does not do:**
+  * If the same marker is saved on both devices with no sync in between, the newer copy still wins whole (C5
+    in the report). That needs his answer to question D1. The joining made here can serve it.
+  * A marker deleted on the other device still closes the editor, and unsaved words in it are gone (C11).
+  * A place or outline still goes to the fact's position in the list, not to the fact itself, when another
+    marker is opened during the step (A2). The form no longer changes during such a step, so a sync cannot
+    cause it.
+  * The same fault is still in the fact type dialog (Library → Fact types, the pencil): a role added to that
+    type on the other device while the dialog is open is lost on both at Save. Tried on 24 Dec 2026 and not
+    repaired: it is not the marker editor. The Library tables save box by box and are safe.
+
+  **Tested** on the test copy with `T-` records and a second device syncing through a pretend Drive, all
+  removed afterwards (15 markers, 22 fact types):
+  * the case above, before and after the repair;
+  * the joining by itself on 60,000 random markers against a separate definition of the right answer: nothing
+    lost, nothing back, every box changed on both sides named, and exactly the saved marker where nothing was
+    touched;
+  * 168 random rounds in the real form here and on the other device, with one or two syncs in the middle, then
+    Save, 60 of them with the typing still going on when the form changed: every fact and text as it should be,
+    the cursor still in its box, both devices the same;
+  * people, fields, tags, sources, stops of a journey (added, removed, put in another order), time gaps,
+    limits, anchors, "undeterminable", "Use this", a refused Save, a marker deleted there;
+  * a sync during typing, during a map step (also with a time gap saved in the middle of it) and with dialogs open;
+  * the app stopped with an unsaved edit: kept by this version, kept by the version before it, and stopped just
+    after Save;
+  * pictures: added here and there, removed there, deleted from the library there, the main picture chosen on both
+    (picture records only, without real image files);
+  * the ordinary ways through the editor again: a new marker, closing with and without changes, going from one
+    marker to another, "Change border here", Delete, an import;
+  * at 930 x 1240 with E-ink, and on the PC with a very long message. No errors.
+
+  **Two independent readings of the finished code** found what the first tests had not, and all of it was repaired
+  before the tests above were run again: on the PC, the text being typed in one note could land in the next note
+  when the form changed under it; a new empty field or detail disappeared when a time gap was saved; and in rare
+  cases a typed date, the source of a field or the date of a stop was dropped without a word.
+
+  Not checked on the Boox, with real Google sign-in, or with his own data.

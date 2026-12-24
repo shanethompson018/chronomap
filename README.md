@@ -53,6 +53,10 @@ in your Drive with `chronomap-data.json` and a `photos` folder. From then on:
 * a fact you remove from a marker, a place you take off a journey, and the time gaps that went with
   them stay removed on every device, even if the other device still held the older marker. Dates the
   app works out by itself never count as a change of yours;
+* a marker you have open in the editor follows the sync too. What your other device added, corrected or
+  removed goes into the form beside your own unsaved changes, and a bar above the form says what came.
+  If both devices changed the same box, yours stays and the bar shows both: Save keeps yours, Close
+  keeps the other. Only a fact you remove yourself counts as removed by you;
 * a device that still shows the untouched sample data takes whatever is in Drive on its first sync;
 * Google's sign-in lasts about an hour at a time. When it lapses the button says "Sign in"; one click
   (and sometimes a short Google popup that closes itself) renews it. Allow popups for the site if the
@@ -114,7 +118,8 @@ The Google side lives in a Google Cloud project owned by the same account; its c
   * Within twelve hours it reopens **where you were**: the same tab, the map's place, zoom and date,
     and the marker chosen in the Family, Ties and Network tabs. After twelve hours it starts afresh.
   * **A marker you were editing is kept** as you type, saved or not. When the app reopens, the editor
-    comes back with your text and a note; press Save to keep it or Close to drop it.
+    comes back with your text and a note; press Save to keep it or Close to drop it. If your other
+    device changed that marker in the meantime, those changes are in the form too, and the bar says so.
   * Coming back is quiet: no sync unless the last one was more than five minutes ago, and a sync that
     finds nothing new changes nothing on screen. The Library never rebuilds a box you are typing in.
   * Google's sign-in lasts an hour, and renewing it opens a Google window. The app never does that by

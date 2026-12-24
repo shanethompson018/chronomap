@@ -43,6 +43,24 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   tombstones each time gap `cleanReferences` dropped. A record `{ coll: 'facts', id, at, back: true }` cancels an
   earlier removal (the fact is there again after an import). `S.deleted` may hold several records for one id;
   the newest counts. Anything that removes a fact outside `updateMarker` must call `recordFacts` itself.
+- `joinMarker(was, mine, now, { own })` (31.1): a marker changed in two places, put together from three copies:
+  `was` = the saved marker as the editor last saw it, `mine` = its draft, `now` = the saved marker. Untouched in
+  `mine` follows `now` (to the letter, key order included, so a form that follows a sync is not "changed");
+  touched stays. Returns `{ marker, came, both }` for the wording; whatever of his is not kept must be in `both`.
+  `PARTS` says how each part joins: boxes that belong together (`sets`), lists told apart by a name (`lists`),
+  named boxes (`named`: a field goes with its source and its grade), else one value. **A new list on a marker, fact
+  or stop, or a box that belongs to another, needs a line in `PARTS`**; without one the whole list counts as one
+  value and one side's additions are lost. `AT_ONCE` (anchors, what the app works out) always comes from `now`,
+  and so does a date that a time gap works out (`tied`) or, with `own`, one changed on this device outside the
+  form. `plainText(x, all)` is the text used to compare: empties and key order do not count, `calc…` ends only
+  with `all`. The sync itself does not use the join; with the last synced copy kept as `was` it could merge two
+  devices' saves (report C5, question D1).
+- Cases in the join that are easy to break: an empty field or detail row just added stays, but gives way to what
+  the other side wrote in it (`joinNamed`); a stop's dates go with its `kind`, because `normStop` drops the dates
+  of a place passed; a fact kept although the other side removed it loses the dates its time gaps worked out
+  (`released`), or they would look typed; the same person twice in a role is told apart by first and second. Test a
+  change with random markers against a definition written separately from the code; the join is fast enough for
+  thousands a second.
 - `importJSON` stamps every record the file holds as changed now (26.5), in both modes, so the import wins the
   next sync; with the file's own stamps the newer copies in Drive came back and the import was undone. Fact types
   are upserted in merge mode too (they had been left out).
@@ -311,17 +329,37 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   ResizeObserver on `.timebar` (which does not fire in the hidden test pane).
 - On the tablet the editor is a full-screen view: `Editor.park()` hides it with the work kept while the map is
   needed, `unpark()` and the `#editor-pill` bring it back. Under `body.ed-side` (PC) `park()` does nothing.
-- Draft autosave: `chronomap.draft`, `persistDraft`, `Editor.resume()`.
+- Draft autosave: `chronomap.draft`, `persistDraft`, `Editor.resume()`. It holds the draft, its `base` (below) and
+  the message bar, without `moves` and `mirrors`. Save clears it at once. `resume` joins what the saved marker
+  has gained since; for an edit kept by a version before 31.1 (no `base`) `inBoth` makes a cautious one.
+- Following the saved marker (31.1): `base` is the saved marker as the editor last saw it, `seen` its text,
+  `arrived` = a sync changed it and the form does not show it yet. `setBase` sets all of them and the "unsaved"
+  snapshot; call it wherever the draft is set from the store. `takeIn()` joins (`Store.joinMarker`) and **must be
+  followed by `render()` at once**: every handler in the form knows its fact by its number in the list, and a
+  removed fact shifts the numbers. For the same reason nothing from a sync is taken in while `midStep()` (a map
+  step, a dialog over the page, `.ed-edges`), and a time gap saved during a map step waits with it (`heldBack`).
+  The tie dialog may take both in while it is open: it holds no numbers. A sync only sets `arrived` and calls
+  `takeInSoon()`, which waits while `inUse()`; `save()` always calls `takeIn()` first, because `updateMarker`
+  records every fact missing from the draft as removed. `tell()` words the result into `news`, shown by
+  `renderNews()` as `.ed-news`. A new part of a marker or fact needs its word in `MARKER_WORDS` / `FACT_WORDS` or
+  the bar leaves it out.
+- **Chrome sends a last `change` from the box being typed in when that box is taken off the page.** Its number may by
+  then mean another fact, and the text of one note landed in the next one's. So `render()` remembers the draft its
+  form shows (`shown`) and lets nothing through (`deaf`) while it takes down the form of another draft. A scripted
+  `input` event does not set this off: test with `el.focus()` and `document.execCommand('insertText', false, 'x')`.
+- Test it with two devices: a second copy of the app's scripts in a hidden frame with its own `chronomap.v1`, both
+  syncing against a mocked Drive. The form follows after about 1.5 seconds without a key or a tap; to go faster,
+  move `Date.now` forward in both windows alike, or the one left behind has the older edit and loses.
 - `renderJourney(i)`: the "Starts at" / "Ends at" boxes and, between them, the places along the way, shown only
   when the fact's type has `journey`. Clearing a box deletes the key from the draft fact. A stop's two dates are
   ordinary `dateField`s bound to `facts.<i>.stops.<k>.date…` with slot `fact:<stopId>`; `approx.obj` tells
-  `dateField` which object holds the boxes (a fact passes `approx.i`). Save, `syncDraftFromStore` and the
+  `dateField` which object holds the boxes (a fact passes `approx.i`). Save, `Store.joinMarker` and the
   date check all walk `f.stops` as well. `UI.journeyText(j, html)` (`j` = the fact or its mirror) words it
   ("from Ur, by way of Carchemish, stopping at Haran (dates), to Shechem") for the fact line, the mirror line
   and the information panel. A marker row has two ✕: the chooser's own (clears the box, ignored) and the row's.
-- `syncDraftFromStore`: a slot that a time gap was reckoning when the draft last looked (`was`) takes the
-  store's date and range even if it is no longer reckoned; before 22, Save wrote the old reckoned date back
-  as a typed one. Still-reckoned slots now take the range as well as the date.
+- `syncDraftFromStore` (after a time gap, an anchor, "undeterminable") is `takeIn()` and a redraw. A date that a
+  time gap was working out and no longer does follows the store because its box could not be typed in, so it is
+  untouched; before 22, Save wrote the old reckoned date back as a typed one.
 - `renderPartOf(i)`: the "Part of a longer journey" box (value `markerId|factId`), offered from saved facts
   only; a journey whose own chain of `partOf` leads back to this fact is left out. Under it, one line per
   `Facts.partLinks` result, and on the long journey the list of its parts.
@@ -489,6 +527,8 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   markers). So two devices holding the same records in a different order do not rewrite the Drive file. Other
   derived fields (`start`, `end`, `moves`) are still compared; if one turns out to depend on order, leave it
   out here too.
+- A sync that changes the marker open in the editor: see "Following the saved marker" under js/editor.js. While
+  `replaceSyncDoc` runs, `Store.isApplyingSync()` is true, also for the solver's own events inside it.
 - To test sync without Google: mock `window.fetch` for `googleapis.com` with one file held in a variable, put
   the fake token in place, reload (the token is only read at start; keep `driveSync` off across the reload so
   nothing goes to Google), then call `Sync.run` with `driveSync` on. Two devices are two saved copies of
