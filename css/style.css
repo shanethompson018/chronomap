@@ -268,6 +268,10 @@ body.eink .info .tie-row, body.eink .info .fact-list li { margin: 2px 0 6px; }
 }
 .drawer.parked { display: none; }
 .drawer-head { display: flex; align-items: center; gap: 8px; padding: 10px var(--ed-pad); border-bottom: 1px solid var(--border); flex: none; flex-wrap: wrap; }
+/* what a sync brought to the marker being edited (31.1): between the title and the form, until it is put away */
+.ed-news { display: flex; align-items: flex-start; gap: 10px; flex: none; max-height: 34vh; overflow-y: auto; padding: 8px var(--ed-pad); border-bottom: 1px solid var(--border); background: var(--bg3); font-size: calc(13px * var(--fs)); }
+.ed-news > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ed-news > button { flex: none; }
 .drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px var(--ed-pad) 28px; overscroll-behavior: contain; }
 .drawer-foot { display: flex; gap: 8px; padding: 10px var(--ed-pad); border-top: 1px solid var(--border); flex: none; }
 @media (max-height: 560px) { .drawer-foot { display: none; } } /* keyboard up: Save is in the header, the room goes to the form */
@@ -531,6 +535,7 @@ body.eink .swatch { border-color: #000; }
 body.eink .toast { background: #fff; color: #000; border: 2px solid #000; }
 body.eink .modal { border: 2px solid #000; }
 body.eink .drawer { background: #fff; }
+body.eink .ed-news { background: #fff; border-bottom: 2px solid #000; }
 body.eink .editor-pill { border: 2px solid #000; }
 body.eink .modal-overlay { background: rgba(255,255,255,.7); }
 body.eink .card { background: #f4f4f4; border-color: #000; }

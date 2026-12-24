@@ -10,8 +10,18 @@ window.Editor = (() => {
   let openFacts = new Set(); // fact ids whose full card is open (the rest show as one summary line)
   let savedSnapshot = '';    // the draft as last opened or saved, to know whether closing would lose anything
   const CALC = ['calcMin', 'calcMax', 'calcEndMin', 'calcEndMax', 'calcAt', 'calcEndAt']; // windows worked out from ties: the solver's, not the editor's
-  const snapshot = () => JSON.stringify(draft, (k, v) => (CALC.includes(k) ? undefined : v));
+  const snapshot = (d = draft) => JSON.stringify(d, (k, v) => (CALC.includes(k) ? undefined : v));
   const isDirty = () => !!draft && snapshot() !== savedSnapshot;
+  // The saved marker as the editor last saw it (31.1): `base` is a copy of it and `seen` its text. Where the draft
+  // differs from `base` it is his own unsaved change; where the saved marker differs from `base` something else
+  // changed it (a sync, a time gap, "Use this"), and takeIn() brings that into the draft. Without this Save wrote the
+  // whole draft back over what a sync had brought: facts from the other device were deleted on every device, and
+  // facts removed there came back.
+  let base = null, seen = '', arrived = false; // arrived: a sync is what changed it, and the form does not show it yet
+  let shown = null, deaf = false; // the draft the form on screen was built from; deaf: that form is being taken down (render)
+  const copyOf = m => tidy(JSON.parse(JSON.stringify(m)));
+  function setBase(m) { base = m ? copyOf(m) : null; seen = m ? Store.plainText(m, true) : ''; savedSnapshot = m ? snapshot(base) : ''; arrived = false; }
+  const slim = d => d && Object.assign({}, d, { moves: undefined, mirrors: undefined }); // worked out from the facts: no need to keep them twice more
   // An unsaved edit is kept in this browser as it is typed, so that it survives the app being stopped in the
   // background. It is removed as soon as the marker is saved or the editor is closed.
   const DRAFT_KEY = 'chronomap.draft';
@@ -21,7 +31,7 @@ window.Editor = (() => {
     clearTimeout(draftTimer); draftTimer = null;
     if (pendingDraft) return; // start-up has not yet decided what to do with the one found
     try {
-      if (draft && isDirty()) localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), id, isNew, draft, openFacts: [...openFacts] }));
+      if (draft && isDirty()) localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), id, isNew, draft: slim(draft), base: slim(base), news, openFacts: [...openFacts] }));
       else localStorage.removeItem(DRAFT_KEY);
     } catch (e) { /* ignore */ }
   }
@@ -31,10 +41,16 @@ window.Editor = (() => {
     const sv = pendingDraft; pendingDraft = null;
     if (!sv || !sv.draft || draft) { persistDraft(); return false; }
     if (!sv.isNew && !Store.marker(sv.id)) { persistDraft(); return false; } // the marker has since been deleted
-    id = sv.id; isNew = !!sv.isNew; openFacts = new Set(sv.openFacts || []);
-    if (isNew) savedSnapshot = '';
-    else { draft = tidy(JSON.parse(JSON.stringify(Store.marker(id)))); savedSnapshot = snapshot(); }
-    draft = tidy(sv.draft);
+    id = sv.id; isNew = !!sv.isNew && !Store.marker(sv.id); openFacts = new Set(sv.openFacts || []);
+    draft = tidy(sv.draft); news = sv.news || null;
+    setBase(null);
+    if (!isNew) {
+      // The saved marker may have moved on since that edit was kept (a sync just before the app was stopped).
+      const m = copyOf(Store.marker(id));
+      base = tidy(sv.base || (draft.updatedAt === m.updatedAt ? m : inBoth(draft, m))); arrived = true;
+      takeIn();
+      if (!isDirty()) { draft = null; id = null; news = null; persistDraft(); return false; } // it had been saved after all
+    }
     parked = false;
     safeRender();
     drawer.classList.remove('hidden');
@@ -42,6 +58,16 @@ window.Editor = (() => {
     UI.toast(`Your unsaved changes to "${draft.name || 'the marker'}" were kept. Press Save to keep them, or Close to drop them.`);
     Log.add('info', 'put back an unsaved marker edit from the session that stopped');
     return true;
+  }
+  // An edit kept by a version from before 31.1 has no `base`. The saved marker serves, if it is still the one that
+  // edit was made on (the same time stamp). If not, what he had changed cannot be told from what has arrived since,
+  // and `base` is only what the two have in common: a fact, a person or a filled box that only the saved marker has
+  // counts as arrived (better one to remove again than one lost), and where both hold something else he is told.
+  function inBoth(mine, saved) {
+    const same = (x, y) => (x && x.id ? !!y && y.id === x.id : Store.plainText(x) === Store.plainText(y)), list = Array.isArray(mine) ? mine : [];
+    if (Array.isArray(saved)) return saved.filter(x => list.some(y => same(x, y))).map(x => (x && x.id ? inBoth(list.find(y => same(x, y)), x) : x));
+    if (saved && mine && typeof saved === 'object' && typeof mine === 'object') return Object.fromEntries(Object.keys(saved).map(k => [k, inBoth(mine[k], saved[k])]).filter(([, v]) => v !== undefined));
+    return same(mine, saved) ? saved : undefined;
   }
   const SECTIONS_KEY = 'chronomap.editorSections';
   function sectionState() { try { return JSON.parse(localStorage.getItem(SECTIONS_KEY)) || {}; } catch (e) { return {}; } }
@@ -85,21 +111,167 @@ window.Editor = (() => {
     const keepInView = el => { if (el && drawer.contains(el) && el.matches('input, textarea, select') && touch()) el.scrollIntoView({ block: 'center' }); };
     drawer.addEventListener('focusin', e => { const el = e.target; setTimeout(() => { if (document.activeElement === el) keepInView(el); }, 350); });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', () => keepInView(document.activeElement));
+    for (const t of ['input', 'change']) drawer.addEventListener(t, e => { if (deaf) e.stopImmediatePropagation(); }, true);
     drawer.addEventListener('input', onInput);
     drawer.addEventListener('change', onInput);
+    for (const t of ['pointerdown', 'keydown', 'input']) document.addEventListener(t, () => { lastUse = Date.now(); }, true);
     Store.subscribe(evt => {
       if (!draft) return;
-      if (evt.type === 'all') {
-        if (evt.sync) { // a background sync merged data: keep editing unless this marker vanished
-          if (!isNew && !Store.marker(id)) { UI.toast('This marker was deleted on another device', 'error'); draft = null; id = null; drawer.classList.add('hidden'); }
-          return;
-        }
-        draft = null; id = null; isNew = false; drawer.classList.add('hidden'); return;
+      // A sync has put the other device's changes in place: keep editing, and take in what it changed in this marker,
+      // unless the marker vanished. (The solver runs inside a sync, so its events come through here too.)
+      if (Store.isApplyingSync()) {
+        if (isNew) return;
+        const m = Store.marker(id);
+        if (!m) { UI.toast('This marker was deleted on another device', 'error'); draft = null; id = null; drawer.classList.add('hidden'); }
+        else if (Store.plainText(m, true) !== seen) { arrived = true; takeInSoon(); }
+        return;
       }
+      if (evt.type === 'all') { draft = null; id = null; isNew = false; drawer.classList.add('hidden'); return; }
       if (evt.type === 'source' || evt.type === 'photo' || evt.type === 'photos' || evt.type === 'factType' || evt.type === 'linkType') render();
       if (evt.type === 'relation' || evt.type === 'relations') syncDraftFromStore(true);
-      if (evt.type === 'marker' && evt.id === id && evt.deleted) { draft = null; id = null; drawer.classList.add('hidden'); }
+      if (evt.type === 'marker' && evt.id === id) {
+        if (evt.deleted) { draft = null; id = null; drawer.classList.add('hidden'); }
+        else if (!heldBack() && takeIn()) render(); // a date set outside the form ("Use this" in the conflicts window)
+      }
     });
+  }
+
+  // ---------- keeping up with the saved marker (31.1) ----------
+  // Bring what changed in the saved marker into the draft, beside his unsaved changes (Store.joinMarker). True when
+  // there was something; the caller then rebuilds the form at once, because its boxes are tied to the facts by number.
+  function takeIn() {
+    const m = !isNew && draft ? Store.marker(id) : null;
+    if (!m) return false;
+    if (Store.plainText(m, true) === seen) { arrived = false; return false; }
+    const sync = arrived, r = Store.joinMarker(base, draft, m, { own: !sync });
+    draft = tidy(r.marker); setBase(m);
+    if (sync) tell(r);
+    return true;
+  }
+  // A step that ends by writing into a fact it knows by its number in the list: a place or an outline on the map, the
+  // edges dialog, any dialog over the whole page. The numbers may not shift under it. (The picture overlay's dialog
+  // at the side stays open while he works in the form, and holds no numbers.)
+  const onMap = () => MapView.isPicking() || !!document.querySelector('.ed-edges');
+  const midStep = () => onMap() || !!document.querySelector('.modal-overlay:not(.side-modal)');
+  // What a sync brought waits for a step on the map to end, and then a time gap saved during that step waits with it:
+  // the two can only come in together. (Without a sync a time gap shows at once; it moves no fact up or down.)
+  const heldBack = () => arrived && onMap();
+  // After a sync the form is rebuilt only when nobody is working in it: not during such a step, not within a moment
+  // of a tap or a key, not while a box is being typed in on a touch screen (the keyboard would close), not while a
+  // list may be hanging open, and not while a box holds text that is not in the draft yet. Save does not wait: it
+  // takes it in itself.
+  let waiting = null, lastUse = 0;
+  function inUse() {
+    if (midStep() || Date.now() - lastUse < 900) return true;
+    const el = document.activeElement;
+    if (!el || !drawer.contains(el) || !el.matches('input, textarea, select')) return false;
+    return touch() || el.matches('select, [type="color"]') || !boxName(el);
+  }
+  function takeInSoon() {
+    clearTimeout(waiting);
+    waiting = setTimeout(() => {
+      if (!draft || !arrived) return; // closed meanwhile, or Save has taken it in
+      if (inUse()) { takeInSoon(); return; }
+      const putBack = cursor();
+      if (takeIn()) { safeRender(); putBack(); }
+    }, 500);
+  }
+  // A box's name that still finds it when facts have moved up or down; '' when its text would not survive a rebuild
+  // letter for letter (a half-typed latitude, a search for a marker, a list of tags ending in a comma).
+  function boxName(el) {
+    const path = el.dataset.field != null ? ['fields', el.dataset.field] : el.dataset.bind ? el.dataset.bind.split('.') : null;
+    if (!path || path[0] === 'tags') return '';
+    let o = draft; const name = [];
+    for (const p of path) { const x = o == null ? undefined : o[p]; name.push(Array.isArray(o) && x ? x.id || Store.plainText(x) : p); o = x; } // (a citation has no id: what it says)
+    return String(o ?? '') === el.value ? name.join(' ') : '';
+  }
+  // Where the cursor is, as a function that puts it back in the rebuilt form.
+  function cursor() {
+    const el = document.activeElement, name = el && drawer.contains(el) ? boxName(el) : '';
+    if (!name) return () => {};
+    const from = el.selectionStart, to = el.selectionEnd;
+    return () => {
+      const again = [...drawer.querySelectorAll('[data-bind], [data-field]')].find(x => boxName(x) === name);
+      if (!again) return;
+      again.focus({ preventScroll: true });
+      if (from != null) again.setSelectionRange(from, to);
+    };
+  }
+
+  // What a sync brought to the marker being edited, said above the form until he puts it away or closes the marker:
+  // `came` and `both` are lines of words, `saved` is set once Save has been pressed.
+  let news = null;
+  const MARKER_WORDS = { name: 'Name', kind: 'Shape', categoryId: 'Category', color: 'Colour', icon: 'Icon', summary: 'Summary', description: 'Notes', sex: 'Sex', tellApart: 'Tell apart as',
+    fields: 'Fields', fieldSources: 'Fields', fieldGrades: 'Fields', tags: 'Tags', citations: 'Sources', sources: 'Source notes', photoId: 'Picture', photoIds: 'Images' };
+  const FACT_WORDS = { typeId: 'fact type', label: 'label', where: 'place', note: 'note', sourceId: 'source', confidence: 'confidence', participants: 'people', except: 'Except', details: 'details',
+    stops: 'places along the way', startAt: 'Starts at', endAt: 'Ends at', partOf: 'part of a longer journey', noRules: 'date rules' };
+  function partWord(e) {
+    const t = e.fact && Store.factType(e.fact.typeId);
+    if (e.part === 'date') return e.stop ? 'Arrived' : t && t.hasEnd ? 'From' : 'date';
+    if (e.part === 'dateEnd') return e.stop ? 'Left' : 'Until';
+    if (e.stop) return e.part === 'kind' ? 'stop or place passed' : 'place';
+    const w = (e.fact ? FACT_WORDS : MARKER_WORDS)[e.part] || '';
+    return e.name ? `${e.part === 'details' ? 'detail' : 'Field'} ${e.name}` : w;
+  }
+  // One side of a box that was changed on both devices, in words.
+  function valueWords(e, v) {
+    const [a, b, c] = v, nameOf = k => { const o = Store.marker(k); return o ? Store.displayName(o) : ''; };
+    const quote = x => (x == null || x === '' ? 'empty' : `“${x}”`);
+    const when = (d, lo, hi) => (lo && hi ? Dates.formatRange(d, lo, hi) : [d ? Dates.formatInput(d) : '', lo ? 'not before ' + Dates.formatInput(lo) : '', hi ? 'not after ' + Dates.formatInput(hi) : ''].filter(Boolean).join(', '));
+    if (e.part === 'date' || e.part === 'dateEnd') return when(a, b, c) || 'empty';
+    if (e.stop && e.part === 'kind') { const came = when(b, c, v[3]), left = when(v[4], v[5], v[6]); return a === 'pass' ? 'a place passed' : 'a stop' + (came ? `, arrived ${came}` : '') + (left ? `, left ${left}` : ''); }
+    if (e.part === 'where' || e.part === 'at') {
+      if (!a) return 'no place';
+      const where = a.kind === 'marker' ? nameOf(a.markerId) : a.kind === 'point' ? `${a.lat ?? '?'}, ${a.lng ?? '?'}` : `${a.kind === 'area' ? 'an outline of' : 'a route of'} ${(a.coords || []).length} corners`;
+      return b ? `${b} (${where})` : where;
+    }
+    if (e.part === 'sourceId' || e.part === 'fieldSources') { const id2 = e.part === 'sourceId' ? a : a && a.sourceId, page = e.part === 'sourceId' ? b : a && a.page, s2 = Store.source(id2); return [s2 ? s2.title : '', page].filter(Boolean).join(', ') || 'empty'; }
+    if (e.part === 'confidence' || e.part === 'fieldGrades') { const g = e.part === 'confidence' ? { confidence: a, reason: b } : a || {}; return g.confidence ? g.confidence + (g.reason ? ` (${g.reason})` : '') : 'empty'; }
+    if (e.part === 'typeId') return (Store.factType(a) || {}).name || 'empty';
+    if (e.part === 'categoryId') return (Store.category(a) || {}).name || 'none';
+    if (e.part === 'photoId') return a ? quote((Store.photo(a) || {}).title) : 'none';
+    if (e.part === 'kind') return { pin: 'Point', area: 'Area', path: 'Route' }[a] || quote(a);
+    if (e.part === 'startAt' || e.part === 'endAt') return nameOf(a) || 'empty';
+    if (e.part === 'partOf') return a ? nameOf(a.markerId) : 'none';
+    if (e.part === 'noRules') return a ? 'not followed' : 'followed';
+    if (e.part === 'participants') return 'another part of the journey';
+    return quote(a);
+  }
+  function tell(r) {
+    const facts = new Map(), own = [], both = [];
+    const shown = (list, x) => (list || []).find(y => y.id === x.id) || x; // a fact or a stop is named as the form shows it
+    const title = e => Store.factTitle(shown(r.marker.facts, e.fact)), stop = e => Store.stopName(shown(shown(r.marker.facts, e.fact).stops, e.stop));
+    for (const e of r.came) {
+      if (!e.fact) { const w = partWord(e); if (w && !own.includes(w)) own.push(w); continue; }
+      const x = facts.get(e.fact.id) || { title: title(e), parts: [] }; facts.set(e.fact.id, x);
+      const w = e.what || (e.stop ? FACT_WORDS.stops : partWord(e)); if (w && !x.parts.includes(w)) x.parts.push(w);
+    }
+    const came = [...[...facts.values()].filter(x => x.parts.length).map(x => `${x.title} (${x.parts.join(', ')})`), ...own];
+    for (const e of r.both) {
+      const who = e.one && e.one.markerId ? Store.marker(e.one.markerId) : null;
+      const what = [e.fact ? title(e) : '', e.stop ? stop(e) : '', who ? Store.displayName(who) : '', e.gone && e.name ? partWord(e) : ''].filter(Boolean).join(', ');
+      if (e.order) both.push(`${what}, ${FACT_WORDS.stops}: put in another order on the other device. The order here stays.`);
+      else if (e.gone === 'there') both.push(`${what}: removed on the other device. You changed it here, so it is still here; remove it if it should go.${e.blank ? ' Its reckoned date is blank now, because the time gap was removed with it.' : ''}`);
+      else if (e.gone === 'here') both.push(`${what}: changed on the other device. You removed it here, so it stays removed.`);
+      else {
+        const w = partWord(e); if (!w) continue;
+        const said = (what ? what + ', ' : '') + w, x = valueWords(e, e.mine), y = valueWords(e, e.now);
+        both.push(!e.tied ? `${said}: ${x} here, ${y} on the other device.` : `${said}: you typed ${x}; ${y === 'empty' ? 'it is now marked undeterminable' : `a time gap now works it out as ${y}`}.`);
+      }
+    }
+    if (!came.length && !both.length) return; // only things the app works out by itself
+    Log.add('info', `a sync changed the marker being edited: ${came.length} change(s) taken in, ${both.length} changed on both devices`);
+    news = { came: [...(news ? news.came : []), ...came], both: [...(news ? news.both : []), ...both] };
+  }
+  function renderNews() {
+    if (!news) return null;
+    const bar = h('div', { class: 'ed-news' },
+      h('div', {},
+        news.came.length ? h('div', {}, h('strong', {}, 'From your other device: '), news.came.join('; ') + '.') : null,
+        news.both.length ? h('div', {}, h('strong', {}, '⚠ Changed on both devices:'), ...news.both.map(x => h('div', {}, x)),
+          h('div', { class: 'muted' }, news.saved ? 'What was here is what has been saved.' : 'Save keeps what is here. Closing without saving keeps what the other device has.')) : null),
+      h('button', { type: 'button', class: 'small', title: 'Put this message away', onclick: () => { news = null; bar.remove(); persistSoon(); } }, 'OK'));
+    return bar;
   }
 
   // Any error while building the form would otherwise leave the drawer silently closed.
@@ -130,9 +302,8 @@ window.Editor = (() => {
     clearTimeout(unparkTimer); parked = false;
     discardNew();
     id = markerId; isNew = false;
-    draft = tidy(JSON.parse(JSON.stringify(m)));
+    draft = copyOf(m); setBase(m); news = null;
     openFacts = new Set(); flagSlot = null;
-    savedSnapshot = snapshot();
     safeRender();
     drawer.classList.remove('hidden');
     syncView();
@@ -157,6 +328,7 @@ window.Editor = (() => {
     draft.facts.forEach(f => { f.id = f.id || Store.uid(); });
     openFacts = new Set(draft.facts.map(f => f.id));
     id = draft.id; isNew = true;
+    setBase(null); news = null;
     applyCategoryFields();
     savedSnapshot = snapshot();
     safeRender();
@@ -174,6 +346,10 @@ window.Editor = (() => {
     drawer.classList.add('hidden'); drawer.innerHTML = '';
   }
   function save() {
+    if (arrived && midStep()) { UI.toast('Finish or cancel the step on the map first, then press Save', 'error'); return; }
+    // What a sync changed in this marker and the form does not show yet comes in first (31.1): the draft is about to
+    // replace the saved marker whole, and a fact it does not hold is recorded as removed.
+    const came = takeIn();
     const bad = [];
     if (!draft.name.trim()) bad.push('Name is required');
     draft.facts.forEach(f => {
@@ -182,7 +358,8 @@ window.Editor = (() => {
       for (const s of Store.stopsOf(f)) for (const k of ['date', 'dateMin', 'dateMax', 'dateEnd', 'dateEndMin', 'dateEndMax']) if (!Dates.isValid(s[k])) bad.push(`${title}, stop at ${Store.stopName(s)}: "${s[k]}" is not a date I understand`);
       if ((f.dateMin && !f.dateMax) || (!f.dateMin && f.dateMax)) { /* one-sided limit: allowed */ }
     });
-    if (bad.length) { UI.toast(bad[0], 'error'); return; }
+    if (bad.length) { if (came) safeRender(); UI.toast(bad[0], 'error'); return; }
+    if (news) news.saved = true;
     draft.name = draft.name.trim();
     draft.tags = (Array.isArray(draft.tags) ? draft.tags : String(draft.tags).split(',')).map(s => String(s).trim()).filter(Boolean);
     const wasNew = isNew, data = draft;
@@ -196,8 +373,8 @@ window.Editor = (() => {
     UI.toast('Saved');
     // stay open on the saved marker: derived dates, mirrored lines and time gaps refresh in place
     const scroll = drawer.querySelector('.drawer-body')?.scrollTop || 0;
-    id = saved.id; draft = tidy(JSON.parse(JSON.stringify(saved)));
-    savedSnapshot = snapshot();
+    id = saved.id; draft = copyOf(saved); setBase(saved);
+    persistDraft(); // the kept copy goes at once: found at the next start it would be an edit from before this Save
     safeRender();
     const body = drawer.querySelector('.drawer-body'); if (body) body.scrollTop = scroll;
   }
@@ -236,30 +413,12 @@ window.Editor = (() => {
     for (const f of cat.fields) if (!(f in draft.fields)) draft.fields[f] = '';
   }
 
-  // Pull anchors, undeterminable marks and reckoned dates from the saved marker into the draft (time gaps are
-  // saved immediately and the solver may have recomputed dates while the editor is open).
+  // Time gaps, anchors and undeterminable marks are saved at once, and the solver may move this marker's dates while
+  // the editor is open: bring that into the draft. A date a time gap works out, or did until now, takes the saved
+  // value (its box could not be typed in), or Save would write the old date back as if it were typed.
   function syncDraftFromStore(rerender) {
-    const s = !isNew && draft ? Store.marker(id) : null;
-    if (!s) return;
-    // A date that a time gap was working out when the draft last looked, and no longer does (the time gap was
-    // edited, turned into a limit or deleted): its box could not be typed in, so what the draft holds is the old
-    // reckoned date. It takes the store's value too, or Save would write the old date back as if it were typed.
-    const old = { derived: draft.derived || {}, pinned: draft.pinned || [] };
-    const was = slot => !!old.derived[slot] && !old.pinned.includes(slot);
-    draft.pinned = JSON.parse(JSON.stringify(s.pinned || []));
-    draft.undetermined = JSON.parse(JSON.stringify(s.undetermined || []));
-    draft.derived = JSON.parse(JSON.stringify(s.derived || {}));
-    const reckoned = slot => (draft.derived[slot] && !draft.pinned.includes(slot)) || draft.undetermined.includes(slot);
-    const take = (x, sx) => { // x: a draft fact or stop, sx: the same one in the store
-      if (reckoned('fact:' + x.id) || was('fact:' + x.id)) { x.date = sx.date; x.dateMin = sx.dateMin; x.dateMax = sx.dateMax; }
-      if (reckoned('fact:' + x.id + ':end') || was('fact:' + x.id + ':end')) { x.dateEnd = sx.dateEnd; x.dateEndMin = sx.dateEndMin; x.dateEndMax = sx.dateEndMax; }
-      CALC.forEach(k => { if (sx[k]) x[k] = sx[k]; else delete x[k]; });
-    };
-    draft.facts.forEach(f => {
-      const sf = s.facts.find(x => x.id === f.id); if (!sf) return;
-      take(f, sf);
-      (f.stops || []).forEach(st => { const ss = (sf.stops || []).find(x => x.id === st.id); if (ss) take(st, ss); }); // the stops of a journey have dates of their own
-    });
+    if (isNew || !draft || !Store.marker(id)) return;
+    if (!heldBack()) takeIn();
     if (rerender) render();
   }
 
@@ -352,7 +511,9 @@ window.Editor = (() => {
   function render() {
     const m = draft;
     const scroll = drawer.querySelector('.drawer-body')?.scrollTop || 0;
-    drawer.innerHTML = '';
+    // Chrome sends a last `change` from the box being typed in as it is taken off the page. Once the draft is not the
+    // one that form showed, its numbers may mean other facts: the text of one note would land in the next one's.
+    deaf = shown !== draft; drawer.innerHTML = ''; deaf = false; shown = draft;
     const cat = Store.category(m.categoryId);
 
     const catSel = UI.select([['', '— none —'], ...Store.categories().map(c => [c.id, `${c.icon} ${c.name}`]), ['__new', '+ New category…']], m.categoryId || '', { 'data-bind': 'categoryId' });
@@ -411,6 +572,7 @@ window.Editor = (() => {
         h('button', { class: 'small ed-min', title: 'Hide the editor to look at the map or another tab. Your work is kept, and a button brings you back.', onclick: () => park() }, '▁ Minimise'),
         h('button', { class: 'primary small', onclick: save }, 'Save'),
         h('button', { class: 'icon-btn', title: 'Close', onclick: () => cancel() }, '✕')),
+      renderNews() || '',
       body,
       h('div', { class: 'drawer-foot' },
         h('button', { class: 'primary', onclick: save }, 'Save'),
@@ -674,7 +836,7 @@ window.Editor = (() => {
       cb.addEventListener('change', () => { if (cb.checked) set.add(k); else set.delete(k); });
       return h('label', { style: { display: 'inline-flex', gap: '4px', alignItems: 'center', padding: '3px 10px 3px 0' } }, cb, `${k + 1} → ${((k + 1) % coords.length) + 1}`);
     });
-    const body = h('div', {},
+    const body = h('div', { class: 'ed-edges' },
       h('p', { class: 'hint' }, 'The outline\'s corners are numbered on the map. Tick the edges that are only guessed (they draw dashed with a soft band); leave firm edges unticked (coast, river, treaty line).'),
       h('div', {}, ...boxes),
       h('div', { class: 'row', style: { marginTop: '10px' } },

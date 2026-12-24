@@ -840,6 +840,151 @@ window.Store = (() => {
     commit({ type: 'all' });
   }
 
+  // ---------- one marker, changed in two places (31.1) ----------
+  // The marker editor works on a copy, and the saved marker can change underneath it: a sync puts the other device's
+  // version in place, or a time gap moves a date. The two are put together from three: `was`, the saved marker as the
+  // editor last saw it; `mine`, the editor's copy; `now`, the saved marker as it is. What was not touched in the
+  // editor follows `now`; what was touched there stays. So a fact is missing from the result only when it was removed
+  // on one of the two sides. That matters: Save gives every missing fact a deletion record (recordFacts), which takes
+  // it off every device. And where nothing was touched the result is `now` to the letter, so a form that follows a
+  // sync does not count as changed.
+  // The same text for the same content: an empty box counts as no box, the order of the keys does not count, and
+  // neither (unless `all`) do the ends that ties work out.
+  const plain = (v, all) => {
+    if (v == null || v === '') return null;
+    if (Array.isArray(v)) return v.length ? v.map(x => plain(x, all)) : null;
+    if (typeof v !== 'object') return v;
+    const o = {};
+    for (const k of Object.keys(v).sort()) { const x = !all && CALC_KEYS.includes(k) ? null : plain(v[k], all); if (x !== null) o[k] = x; }
+    return Object.keys(o).length ? o : null;
+  };
+  const plainText = (v, all) => JSON.stringify(plain(v, all));
+  const alike = (a, b) => plainText(a) === plainText(b);
+  // How the parts go together. `sets`: boxes that only mean something together, taken from one side whole. `lists`:
+  // things told apart by a name of their own, each kept, added or dropped by itself. `named`: boxes with a name, each
+  // by itself (a field goes with its source and its grade). Any other part is one value. A new part of a marker or a
+  // fact needs a line here only when it is a list, or belongs with another box.
+  const DATE_SETS = [['date', 'dateMin', 'dateMax'], ['dateEnd', 'dateEndMin', 'dateEndMax']];
+  const PARTS = {
+    marker: { sets: [], lists: { facts: x => x.id, citations: x => plainText(x), tags: x => x, photoIds: x => x }, named: [['fields', 'fieldSources', 'fieldGrades']] },
+    facts: { sets: [...DATE_SETS, ['where', 'placeLabel'], ['sourceId', 'page'], ['confidence', 'reason']], lists: { participants: x => x.roleId + ' ' + x.markerId, except: x => x, stops: x => x.id }, named: [['details']] },
+    stops: { sets: [...DATE_SETS, ['at', 'label']], lists: {}, named: [] },
+  };
+  const AT_ONCE = ['pinned', 'undetermined', 'derived', 'moves', 'mirrors']; // anchors, and what the app works out: never typed in the editor
+  // Returns { marker, came, both }. `came`: what was taken over from `now` ({ fact, what: 'new' | 'removed' }, or
+  // { fact, stop, part }, or { part } for the marker's own boxes). `both`: what was changed on both sides in different
+  // ways ({ fact, stop, part, name, mine, now }; `tied` when a time gap works the date out, so `now` was taken;
+  // `gone` 'here' or 'there' when one side had removed what the other changed, `blank` when a worked-out date of it
+  // went; `order` when both rearranged a journey). `own`: the change in `now` was made on this device after the box
+  // was typed in ("Use this", a time gap), so its dates are taken.
+  function joinMarker(was, mine, now, { own = false } = {}) {
+    const came = [], both = [];
+    was = was || {};
+    now = clone(now); // the result must not share anything with the saved marker
+    if (!Array.isArray(mine.tags)) mine = Object.assign({}, mine, { tags: String(mine.tags || '').split(',').map(x => x.trim()).filter(Boolean) }); // typed as one line until it is saved
+    const worked = slot => (!!(now.derived || {})[slot] && !(now.pinned || []).includes(slot)) || (now.undetermined || []).includes(slot); // such a box cannot be typed in
+    // A fact (or a stop) kept although the other side removed it: its time gaps went with it, so a date they worked out
+    // goes blank, as it does when a time gap is deleted (24.6). It would look like a typed one.
+    function released(x) {
+      const free = o => {
+        const c = Object.assign({}, o);
+        DATE_SETS.forEach((set, i) => { const slot = 'fact:' + o.id + (i ? ':end' : ''); if ((was.derived || {})[slot] && !(was.pinned || []).includes(slot)) set.forEach(k => { c[k] = ''; }); });
+        return c;
+      };
+      return x.stops ? Object.assign(free(x), { stops: x.stops.map(free) }) : free(x);
+    }
+    function joinThing(kind, w, m, n, at) {
+      const P = PARTS[kind], out = Object.assign({}, n);
+      // A place passed by has no dates (normStop drops them): where a side made one of a stop, or the reverse, the dates
+      // go with that choice.
+      const sets = kind === 'stops' && !(alike(m.kind, w.kind) && alike(n.kind, w.kind)) ? [['kind', ...DATE_KEYS], ['at', 'label']] : P.sets;
+      const apart = new Set([...sets, ...P.named].flat());
+      const single = [...new Set([...Object.keys(n), ...Object.keys(m)])].filter(k => k !== 'id' && !apart.has(k) && !CALC_KEYS.includes(k));
+      for (const set of [...sets, ...single.map(k => [k])]) {
+        const k = set[0], W = set.map(x => w[x]), M = set.map(x => m[x]), N = set.map(x => n[x]);
+        const here = !alike(M, W) || (!!PARTS[k] && JSON.stringify(M) !== JSON.stringify(W)), there = !alike(N, W); // (an empty detail just put in a fact counts)
+        if ((!here && !there) || (kind === 'marker' && AT_ONCE.includes(k))) continue;
+        if (P.lists[k]) {
+          if (there && k !== 'facts') came.push(Object.assign({}, at, { part: k }));
+          const list = there || PARTS[k] ? joinList(k, P.lists[k], w[k] || [], m[k] || [], n[k] || [], at) : m[k] || [];
+          if (!here) continue; // not touched here: `out` holds it exactly as saved (the call above was for `came`)
+          if (list.length || (Array.isArray(m[k]) && Array.isArray(n[k]))) out[k] = list; else delete out[k];
+          continue;
+        }
+        const slot = kind !== 'marker' && (k === 'date' || k === 'dateEnd') ? 'fact:' + n.id + (k === 'dateEnd' ? ':end' : '') : '';
+        const theirs = !!slot && (worked(slot) || (own && there));
+        if (!here) came.push(Object.assign({}, at, { part: k }));
+        else if ((there || theirs) && !alike(M, N)) both.push(Object.assign({}, at, { part: k, mine: M, now: N }, theirs ? { tied: true } : {}));
+        if (!here || theirs) continue; // `out` holds it already
+        for (const x of set) if (m[x] === undefined) delete out[x]; else out[x] = m[x];
+      }
+      for (const keys of P.named) joinNamed(keys, w, m, n, out, at);
+      return out;
+    }
+    // `keys`: the parts that hold the named boxes, the first one saying which there are. An empty box counts here: one
+    // just put in the form ("+ Add field", the fields of a category) stays, and one taken away stays away. But it is no
+    // answer to what the other side wrote in the same box.
+    function joinNamed(keys, w, m, n, out, at) {
+      const of = (o, k, x) => (o[k] || {})[x], whole = (o, x) => keys.map(k => of(o, k, x)), has = (o, x) => x in (o[keys[0]] || {});
+      const put = (k, x, v) => { out[k] = Object.assign({}, out[k]); if (v === undefined) delete out[k][x]; else out[k][x] = v; };
+      let took = false; // something came from the other side
+      for (const x of new Set([n, m, w].flatMap(o => Object.keys(o[keys[0]] || {})))) {
+        const here = !alike(whole(m, x), whole(w, x)), there = !alike(whole(n, x), whole(w, x));
+        if (has(m, x) && has(n, x)) {
+          for (const k of keys) {
+            const a = of(w, k, x), b = of(m, k, x), c = of(n, k, x);
+            if (alike(b, a)) { took = took || !alike(c, a); continue; }
+            if (!alike(c, a) && !alike(b, c)) both.push(Object.assign({}, at, { part: k, name: x, mine: [b], now: [c] }));
+            put(k, x, b);
+          }
+        } else if (has(m, x)) {
+          if (has(w, x) && !here) { took = true; continue; }                                                 // removed there
+          for (const k of keys) put(k, x, of(m, k, x));                                                      // added here, or removed there and worked on here
+          if (has(w, x)) both.push(Object.assign({}, at, { part: keys[0], name: x, gone: 'there' }));
+        } else if (has(n, x)) {
+          if (!has(w, x)) { took = true; continue; }                                                         // added there
+          for (const k of keys) put(k, x, undefined);                                                        // removed here
+          if (there) both.push(Object.assign({}, at, { part: keys[0], name: x, gone: 'here' }));
+        }
+      }
+      if (took) came.push(Object.assign({}, at, { part: keys[0] }));
+    }
+    function joinList(k, name, w, m, n, at) {
+      // By name; the same name a second time (a person who joins a journey twice) goes with the second one of the others.
+      const index = l => { const times = new Map(), by = new Map(); for (const x of l) { const a = name(x), i = (times.get(a) || 0) + 1; times.set(a, i); by.set(i > 1 ? a + '\u0000' + i : a, x); } return by; };
+      const W = index(w), M = index(m), N = index(n), out = new Map();
+      const isFact = k === 'facts', to = x => (isFact ? { fact: x } : k === 'stops' ? Object.assign({}, at, { stop: x }) : Object.assign({}, at, { one: x }));
+      for (const [id, x] of M) {
+        const a = W.get(id), b = N.get(id);
+        if (b !== undefined) {
+          if (PARTS[k]) out.set(id, joinThing(k, a || {}, x, b, to(b)));
+          else if (alike(x, a)) out.set(id, b);
+          else { if (!alike(b, a) && !alike(b, x)) both.push(Object.assign(to(x), { part: k, mine: [x], now: [b] })); out.set(id, x); }
+        } else if (a === undefined) out.set(id, x);                                                         // added here
+        else if (!alike(x, a)) { const y = PARTS[k] ? released(x) : x; out.set(id, y); both.push(Object.assign(to(x), { part: k, gone: 'there', blank: !alike(y, x) })); } // removed there, worked on here: kept, and said
+        else if (isFact) came.push({ fact: a, what: 'removed' });
+      }
+      for (const [id, x] of N) {
+        if (M.has(id)) continue;
+        if (!W.has(id)) { out.set(id, x); if (isFact) came.push({ fact: x, what: 'new' }); }
+        else if (!alike(x, W.get(id))) both.push(Object.assign(to(x), { part: k, gone: 'here' }));            // removed here, changed there: stays removed, and said
+      }
+      // The order is as saved, unless it was rearranged here (a journey's places are in the order they were reached).
+      // What only the other side has goes in behind the one it follows there.
+      const inOrder = (l, ...others) => [...l.keys()].filter(id => others.every(o => o.has(id))).join('\u0001');
+      const moved = inOrder(M, W) !== inOrder(W, M), [lead, rest] = moved ? [M, N] : [N, M];
+      if (k === 'stops' && moved && ![inOrder(W, M, N), inOrder(M, W, N)].includes(inOrder(N, W, M))) both.push(Object.assign({}, at, { part: k, order: true }));
+      const order = [...lead.keys()].filter(id => out.has(id));
+      [...rest.keys()].forEach((id, i, l) => {
+        if (order.includes(id) || !out.has(id)) return;
+        let j = i - 1; while (j >= 0 && !order.includes(l[j])) j--;
+        order.splice(j < 0 ? 0 : order.indexOf(l[j]) + 1, 0, id);
+      });
+      return order.map(id => out.get(id));
+    }
+    return { marker: joinThing('marker', was, mine, now, {}), came, both };
+  }
+
   // ---------- sync support ----------
   // The part of the data that is shared between devices (settings stay on each device).
   function exportSyncDoc() {
@@ -870,7 +1015,7 @@ window.Store = (() => {
     slotLabel, slotShort, slotsOfMarker, stopsOf, stopName, factTitle, mentionsOf, relationsFor, relationsOfRef, addRelation, addRelations, updateRelation, deleteRelation, applySolved, applyWindows, slotTyped,
     addFactType, updateFactType, deleteFactType,
     sortedMoves, hasLocation, positionAt, visibleAt, linkActiveAt, firstDay, timeRange, placeConflicts: () => S.placeConflicts || [], reachedBy: (gid, f) => Facts.reachedBy(S, gid, f),
-    addMarker, updateMarker, deleteMarker, resolveMove, centroid,
+    addMarker, updateMarker, deleteMarker, joinMarker, plainText, resolveMove, centroid,
     addCategory, updateCategory, deleteCategory, addLinkType, updateLinkType, deleteLinkType,
     addSource, updateSource, deleteSource, setSetting,
     exportJSON, importJSON, resetToSample, clearAll,
