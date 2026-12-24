@@ -27,8 +27,9 @@ cross items off as they land. We go through it one item at a time.
   his own fact type "Members" needs its tie direction turned round (Library → Fact types → Members → "the
   other marker → this marker"); until then the army is the member and follows its kings. Still open:
   **20.2** (a fact on the group that applies to its members, with an "Except" box), proposed, waiting for
-  his go-ahead; and whether the weighing rule of 20.1 suits him (the newest place wins: see "20.1 as
-  planned").
+  his go-ahead; and **20.3**, the weighing rule after his answer of 24 Dec ("yes and no"): the same time is
+  a conflict the app must not choose in, a different time is a split from the group. Proposed, one point
+  asked back to him (after a split, does the group's next move take the member along again?).
 - **Section 30:** an area shows its name on the map, like a pin. Built 19 Dec 2026; not checked on the
   Boox. Names of areas and pins can still overlap each other where they are close; nothing sorts that out.
 - **Section 21:** editing a time gap after it is saved. Built 25 Nov 2026 (an Edit button on every time
@@ -1031,6 +1032,32 @@ place during the journey (left the party); a member also named as a traveller wi
 inside a group; two groups each a member of the other; a group with Begins and Ends; a group drawn as an
 area; BC years; the shared pin's name, count and bubble with "Members elsewhere"; the "Where and when"
 wording and the Gantt bars. **Not checked on the Boox.**
+
+### 20.3 The weighing rule, after his answer (24 Dec 2026; proposed, not built)
+
+Asked whether "the newest place wins" suits him, his words: "No it doesn't because I could two different
+sources of conflicting information. One says it is with the Army, and the other says it is somewhere else
+at the same time. Then it would be unknown which source is correct, or one may be verified then one
+location will be chosen. However if it is not at the same time then I would assume that the person was
+split from the Army at the differing time. So the answer is yes and no."
+
+Read as two cases (the reading was put back to him; one point is still his to settle):
+
+* **The same time: a conflict, and the app does not choose.** The group's place and the member's own place
+  carry the same date (or neither has a date) and are different places. As built, the member's own place
+  wins without a word (rule 4 above). Proposed instead: it is listed under ⚠ Conflicts in the top bar,
+  naming both facts and their sources, like the app's other conflicts; the member is drawn at both places
+  as uncertain until he settles it. He settles it by grading: the fact with the higher confidence is
+  taken ("one may be verified then one location will be chosen"); or by changing a date, or ending the
+  membership. Equal or no grades: it stays a conflict.
+* **A different time: the member split from the group on that date.** As built, for a place of the
+  member's own dated after the group's place. **Open, asked 24 Dec:** once split, does the group's next
+  move take the member along again (as built), or does the member stay away until he says so (an Until on
+  the member's own place, or a new membership)? The second matches "split from the Army", but then a king
+  with a dated "Located at" his own city and a membership with no dates never follows the army: the
+  membership would need a From date.
+
+- [ ] **20.3** Build the two points above once he has answered the open one.
 
 ## 21. Editing a time gap (asked 25 Nov 2026, built 25 Nov 2026)
 
