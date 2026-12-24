@@ -8,8 +8,9 @@ cross items off as they land. We go through it one item at a time.
 - **Section 31:** repairs from the review of 24 Dec 2026 (the report: `docs/review-2026-12-24.md`). **31.1
   (the marker you are editing follows a sync) built 24 Dec 2026** (version 14:44); not checked on the Boox. Both devices must
   have opened the new version for it to hold. **31.2 (a limit that contradicts itself in a circle) built 24 Dec
-  2026** (version 17:57); not checked on the Boox. The rest of the report waits for him; its own order is at the top
-  of the report, and questions D1 to D7 need his answers.
+  2026** (version 17:57); not checked on the Boox. **31.3 and 31.4** (a false conflict where two facts can begin a
+  marker, and three small faults) are on the list and not planned yet; none of them can lose data. The rest of the
+  report waits for him; its own order is at the top of the report, and questions D1 to D7 need his answers.
 - **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
   error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
   the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are built
@@ -2305,8 +2306,7 @@ repair should be the facts lost when he saves after a sync, he said: "Yes, start
     sets to find one. The old version gave up there too.
   * An ordinary conflict can still rest on the app's own choice of a Begins or an Ends, as in the version before. A
     letter with Adopted 1776, Written unknown and "Written: not after its author's Died (1770)": the app takes Adopted
-    for the Begins and says that Written has no room, because it "cannot be before 1776 (the lifetime rule)". Found on
-    the way; not in the report, and left for him to decide.
+    for the Begins and says that Written has no room, because it "cannot be before 1776 (the lifetime rule)". Now 31.3.
   * Any other conflict of limits still stops the ordering of dates that are not known, for the whole app (A6 in
     the report). A circle no longer does.
 
@@ -2351,3 +2351,29 @@ repair should be the facts lost when he saves after a sync, he said: "Yes, start
   marker; a row "The date" that closes a circle was told only after saving; and two wordings were unclear.
 
   Not checked on the Boox or with his own data.
+
+- [ ] **31.3 A false conflict where two facts can begin a marker and one has no date.** Found while building 31.2, not
+  in the report. Asked whether this and 31.4 should go on the agenda, he said: "Add them" (24 Dec 2026). Not planned
+  in detail yet; nothing is built.
+  * **What is wrong.** Some kinds of fact begin a marker (Born, Begins, Founded, Written, Adopted, Took place) and some
+    end it (Died, Ends, Destroyed, Took place). Where a marker has two that begin it and only one has a date, the app
+    takes the dated one for the Begins, and the lifetime rule then holds the other to it.
+  * **Example.** A letter with Adopted 1776 and Written unknown, and the limit "Written: not after its author's Died
+    (1770)". Everything entered is right, yet the app says that Written has no room: "It cannot be before 1776 (not
+    before Adopted (the lifetime rule)) and it cannot be after 1770." The same choice can make a window too narrow
+    without a conflict: an unknown Born is held to be not before a dated Adopted.
+  * **To decide first.** As long as one of those facts has no date, the app cannot know which of them comes first.
+    Suggested: until then the lifetime rule holds nothing to the dated one. The price: where the dated one really was
+    the first, a fact placed before it is no longer reported.
+  * **Where.** `spans` and `lifeRels` in `js/relations.js` (`sure` and `all` are there since 31.2; `docs/code-notes.md`,
+    "The app's own picks"). This changes answers, so compare the old and the new version on random sets again.
+
+- [ ] **31.4 Three small faults, a few lines each.** Found while building 31.2, not in the report; nothing is built.
+  * **A range that starts at 0 loses the 0.** An approximate time gap "at least 0, at most 14, most likely 7 years" is
+    saved without its "at least 0", so the range of the date starts at 7 years and not at 0. A gap saved before the
+    repair will need its 0 typed again: the app cannot tell it from one where that box was left blank on purpose.
+    (`normOffset` in `js/store.js`.)
+  * **"latest: 1 tie, waiting for the other date"** also stands under a date when the other date is known and the limit
+    is simply met. The same with "earliest". (The lines under a date's boxes, in `js/editor.js`.)
+  * **"within between 1700 and 1714"** on the Result line of the tie dialog has a word too many. (`preview` in
+    `js/relations.js`.)
