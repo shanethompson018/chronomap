@@ -356,13 +356,22 @@ manuscripts have no ISBN and are typed by hand as before.
     the next From.
   * The member's information lists these places under "Where and when", each marked "with (group), as a
     member". The Gantt tab's place bars say the same.
-  * A member's own place and the group's place: the newest wins, as for any two places (a place lasts
-    until its own Until, and with no Until, until the next dated place; the group's next move counts as
-    one). A place of the member's own with a From **and** an Until always holds between those dates, and
-    afterwards the member is with the group again. An own dated place during a journey of the group means
-    they left the party for the rest of that journey. On the same day, or with no date on either, the
-    member's own place wins. To keep someone away for good, end the membership or give their own place an
-    Until.
+  * **A place of the member's own at a different time is a split.** A dated place of their own, somewhere
+    other than where the group is on that date, takes the member away from the group from that date. The
+    group's later moves do not take them along. They are with the group again when you say so: at that
+    place's Until, or at the From of a later "Member of" fact (a second one may be added while the first
+    still runs). A place with a From **and** an Until always holds between those dates.
+  * Not a split: a place of their own with no date (it gives way to the group's first dated place); a
+    place that is where the group is on that date; a journey both are named on as travellers. A member
+    with a dated place of their own and a membership with no dates is split from that date for good: give
+    the membership a From date for them to follow the group.
+  * **The same time is a conflict.** When the member's own place and the group's place begin on the same
+    date (or neither has a date) and are different places, the app does not choose. It is listed under
+    the ⚠ conflicts button in the top bar, with both facts, their sources and grades and an Open button
+    for each; the member is drawn at both places, each marked "?" and fainter; "Where and when" marks both
+    lines. You settle it by grading: the confidence of the member's own place fact is set against that of
+    the membership fact, and the higher is taken (High, Reasonable, not graded, Low, None). Or correct a
+    date, or end the membership. A group drawn as an area gives no conflict.
   * Groups inside groups follow in the same way. Two groups each entered as a member of the other follow
     neither. A group drawn as an area does not move: its members are shown inside it.
   * Someone who is also named as a traveller on the group's journey is placed by the journey alone.

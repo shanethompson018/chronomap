@@ -137,18 +137,39 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   `viaGroup` (the direct group), `srcFact` (the fact it comes from, kept through nesting), `sharedFrom` (the
   marker that fact is on, or the group). For a group that is not a pin the copy is one move `atMarkerId:
   group`. The copies sit in `m.moves` like any place, so the map, `positionAt`, `whereRows` and the Gantt need
-  no rule of their own: "the newest place wins" is simply the existing handover to the next dated move. What
-  `copies()` adds to that: spells are merged where they overlap and cut to the group's life; a copy is cut at
-  the spell's ends (a `dateEnd` at Until); an own move with a `dateEnd` is a block (no copy inside it, a new
-  copy dated at its end); `jOf(c)` groups the copies of one journey and an own dated move after the first of
-  them and up to the last drops the rest ("left the party"); a copy with a `dateEnd` is cut where an own move
-  begins inside it; a copy on the same day as an own move (or both undated) is dropped. No copy from a fact
-  that itself places the member (`named`: its owner and every role with `goes`). `place(M)` does a group's
-  own groups first; ties on a circle are removed before anything is placed. Year-only dates: an Until is
+  no rule of their own for a copy. `copies()`: spells are merged where they overlap and cut to the group's
+  life; `pieces` = each stay of the group cut to a spell; a copy is cut at the spell's ends (a `dateEnd` at
+  Until). No copy from a fact that itself places the member (`named`: its owner and every role with `goes`).
+  `place(M)` does a group's own groups first; ties on a circle are removed before anything is placed.
+- Own place against the group's (20.3, replaces "the newest wins"). `mine` = the member's own located moves
+  that the group does not also have by the same id (a shared journey gives both the same move ids). Each is
+  judged in turn: `starts` = pieces that begin on its day (both undated counts) at another place
+  (`samePlace`: same marker, same route, or points within 1e-6, a place "at" a pin being that pin's point).
+  With `starts` and a pin group the grades decide (`rank`: high 4, reasonable 3, not graded 2, low 1, none 0;
+  the own move's fact against the best membership tie in force that day): own higher = a block; tie higher =
+  `o.overruled`, and `place()` filters it out of `M.moves`; equal = a record in `d.placeConflicts`
+  (`Store.placeConflicts()`), `o.track = 'own'`, `o.unsure`, and a block with `conf`. A **block** `{ d, e }`
+  = no copy from the own move's day to its Until, else to the next membership From after it (`joins`: every
+  tie's From, also inside a merged spell), else for good; the piece after a block starts at `e`. A `conf`
+  block does not remove the pieces inside it, it marks them (`track: 'grp:<groupId>'`, `unsure`), and ends
+  early at the member's next own dated place. Not a block: an undated own move with no Until (its `starts`
+  are dropped, or marked when in conflict), and a dated one at the group's place of that day. A second
+  loop adds a block where the group's moves from a shared journey go on after the member's last one
+  ("leaves at"). **Tracks:** moves on different tracks do not end one another; a move with no track ends
+  both. That test is repeated in `map.js` `locationsAt`, `ui.js` `whereRows` and in `copies()` for a nested
+  group's `segs`: change all three together. `d.placeConflicts` is derived and reset on every derive, like
+  `d.links`. A group that is not a pin never conflicts (the own place is taken). A `journeyStart` move is
+  not copied when any own move stands at or before the journey's first dated move. Year-only dates: an Until is
   taken to the end of its year (`Dates.toDays(x, true)`), a From to its start, so a copy dated at an Until
   sorts at the start of that year.
 
 ## js/relations.js
+
+- Place conflicts (20.3) are not the solver's: `placeConflicts()` reads `Store.placeConflicts()` (found by
+  `Facts.derive`). They are added to `Relations.conflicts()` (so the top-bar button and Library → Time gaps
+  count them; both only use the length), to `markerConflicts(id)` by `memberId`, and to the panel as
+  `placeCard` after the date conflicts. The internal `conflicts` array holds date conflicts only: everything
+  else in this file that walks it (`conflictNote`, `infoOf`, the cards) must not be given a place conflict.
 
 - Stage 1: date ties (`part` 'date'), the original time-gap solver, unchanged. Approximate gaps carry min and
   max offsets; `likelyOf` uses the midpoint when the most-likely length is blank.
@@ -318,6 +339,11 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   "Members elsewhere at this date": for every marker on the pin (and the area itself for an area's counted
   pin), the ties to it that pass `Facts.memberTie`, are active at the slider's date, and whose member has a
   pin of its own (`primary`) that is not on this pin.
+- One of two places (20.3): `locationsAt` gives a move with `unsure` 60% and does not let a move on another
+  `track` end it; `pinIcon` adds the "?" badge (`.grade-badge.pin-unsure`, top left; black on E-ink by its own
+  rule, because the pin rule outweighs `body.eink .grade-badge`). A stack keeps `g.unsure` (ids) for the
+  bubble. The host of a stack is also found by the membership tie itself (`hasMember`), since a member whose
+  own place is the group's place has no copy with `viaGroup`.
 - An area's name (30.1): `buildArea(..., label)` adds a non-interactive marker (`.area-name` holding a
   `.pin-label.area-label`, `zIndexOffset` -1000 so pins draw over it) to the area's feature group. `upsert`
   passes `{ name, lift }` only when `showLabels`; the label is part of the area's `sig`, so it is rebuilt
@@ -376,6 +402,8 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - A move with `viaGroup` (20.1) is worded "with (group), as a member" in `whereItems`, in the Location line of
   `markerInfoHTML` and in the Gantt's place bars; "as a member" alone when the place is the group itself (an
   area). A single undated place is listed when it comes from a group (otherwise one undated place is not).
+- A move with `unsure` (20.3) is marked "⚠ one of two places at this time" in the same three places, and
+  `whereRows` ends a stay only by a later move on the same track or on none.
 
 ## js/timeline.js
 

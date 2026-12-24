@@ -27,9 +27,10 @@ cross items off as they land. We go through it one item at a time.
   his own fact type "Members" needs its tie direction turned round (Library → Fact types → Members → "the
   other marker → this marker"); until then the army is the member and follows its kings. Still open:
   **20.2** (a fact on the group that applies to its members, with an "Except" box), proposed, waiting for
-  his go-ahead; and **20.3**, the weighing rule after his answer of 24 Dec ("yes and no"): the same time is
-  a conflict the app must not choose in, a different time is a split from the group. Proposed, one point
-  asked back to him (after a split, does the group's next move take the member along again?).
+  his go-ahead. **20.3 built 24 Dec 2026** after his answers ("yes and no"; "No, until I say so"): a
+  place of the member's own at a different time splits them from the group until he says otherwise; at the
+  same time it is a conflict the app does not choose in (listed under the conflicts button, drawn at both
+  places, settled by grading). It replaces rules 1, 3 and 4 of "20.1 as planned". Not checked on the Boox.
 - **Section 30:** an area shows its name on the map, like a pin. Built 19 Dec 2026; not checked on the
   Boox. Names of areas and pins can still overlap each other where they are close; nothing sorts that out.
 - **Section 21:** editing a time gap after it is saved. Built 25 Nov 2026 (an Edit button on every time
@@ -886,7 +887,7 @@ settled while building:
 Tested on the test copy with throwaway markers at the PC size and the tablet size (E-ink on); not checked
 on the Boox itself.
 
-## 20. Markers inside a marker: an army and its people (raised 25 Nov 2026; 20.1 built 20 Dec 2026; 20.2 proposed)
+## 20. Markers inside a marker: an army and its people (raised 25 Nov 2026; 20.1 built 20 Dec 2026; 20.3 built 24 Dec 2026; 20.2 proposed)
 
 The user's words: "Say a marker is an army that includes multiple markers of people. If the army marker
 moves, it moves everyone with it. But we also need a way to exclude people within the marker moving, for
@@ -979,7 +980,8 @@ What changes on screen. It is a change to the app only: he still enters every ma
 * **A group that is an area** (a country): its members are drawn inside it, with the fan and counted pin
   of section 10.
 
-How a member's own place and the group's place are weighed (decided here; easy to change if he wants):
+How a member's own place and the group's place are weighed (decided here; easy to change if he wants).
+**Rules 1, 3 and 4 were replaced on 24 Dec 2026: see 20.3 below.**
 
 1. The app's one rule for places stays: a place lasts until its own Until date, and with no Until, until the
    next dated place. For a member, the group's places and the day a membership begins count as "the next
@@ -1033,7 +1035,7 @@ inside a group; two groups each a member of the other; a group with Begins and E
 area; BC years; the shared pin's name, count and bubble with "Members elsewhere"; the "Where and when"
 wording and the Gantt bars. **Not checked on the Boox.**
 
-### 20.3 The weighing rule, after his answer (24 Dec 2026; proposed, not built)
+### 20.3 The weighing rule, after his answer (24 Dec 2026; built 24 Dec 2026)
 
 Asked whether "the newest place wins" suits him, his words: "No it doesn't because I could two different
 sources of conflicting information. One says it is with the Army, and the other says it is somewhere else
@@ -1057,7 +1059,64 @@ Read as two cases (the reading was put back to him; one point is still his to se
   with a dated "Located at" his own city and a membership with no dates never follows the army: the
   membership would need a From date.
 
-- [ ] **20.3** Build the two points above once he has answered the open one.
+**His answer to the open point, 24 Dec 2026: "No, until I say so."** After a split the group's next move
+does not take the member along. That is also his go-ahead to build both points.
+
+As planned:
+
+1. **A split.** A dated place of the member's own, somewhere other than where the group is on that date,
+   splits the member from the group from that date. The member stays away until he says otherwise: the
+   Until of that place (then the member is with the group again), or the From of a membership fact dated
+   after it (a new spell, or a second "Member of" fact with a From). This replaces rules 1 and 3 of
+   "20.1 as planned"; rule 2 (a place with From and Until holds between them) stays.
+2. **Not a split:** a place of the member's own with no date (it gives way to the group's first dated
+   place); a dated place that is the same place as the group's on that date; a place the member has from
+   the same fact as the group (both named as travellers on one journey). But a traveller who "leaves at" a
+   stop while the group goes on is split from the day the group leaves that stop.
+3. **A conflict.** The member's own place and the group's place begin on the same date (or neither has a
+   date) and are different places. The app does not choose: it is listed under ⚠ conflicts in the top bar
+   with both facts, their sources and grades; the member is drawn at both places, each marked "?" and
+   fainter, and "Where and when" marks both lines. While it stands, the member is shown with the group
+   wherever the group goes, and at the own place, until one of the two ends it.
+4. **Settled by grading.** The confidence of the member's own place fact is set against the confidence of
+   the membership fact. The higher one is taken (High, Reasonable, not graded, Low, None, in that order);
+   equal grades leave it a conflict. Own place taken: a split, as in 1. Membership taken: the own place is
+   left out of the map and of "Where and when" (the fact itself is untouched).
+5. A group drawn as an area gives no conflicts: a place of the member's own is simply the more exact one.
+6. The start place of a journey ("from the beginning") is not passed to a member whom a place of their
+   own already puts somewhere before the journey, the same rule the journey has for its own travellers.
+
+- [x] **20.3** Build the points above. Built 24 Dec 2026.
+
+As built, and what to know beyond the plan:
+
+* The conflicts button in the top bar now counts these too, the window is headed "Conflicts" (it was "Date
+  conflicts"), and a marker in such a conflict carries the ⚠ mark in the lists. Each entry names the
+  member's own place fact, the membership fact and the group's place fact, each with an Open button.
+* On the shared numbered pin a member who is there as one of two places is marked "? here or elsewhere: in
+  conflict" in the bubble. A pin of its own carries a "?" badge at its top left and is drawn fainter.
+* While a conflict stands the member is shown with the group wherever it goes, until the member's own
+  place ends (its Until), a later place of the member's own, or a later membership From.
+* "The same place" is judged by the marker a place is at, or by its point; a place "at" a pin counts as
+  that pin's point. Two different markers on one spot of the map count as the same place.
+* A membership From dated inside a longer membership (one with no dates) also ends a split: that is how
+  "they rejoined" is said without ending the first membership.
+* The catch he was told and accepted: a member with a **dated** place of their own and a membership with
+  no dates is split from that date for good, even when the place is older than every move of the group.
+  The membership needs a From date (after the member's own place) for them to follow.
+* Not built: nothing marks the member's own place in the editor when the membership is graded above it and
+  the place is left out; the Location line of the information names only one of the two places of a
+  conflict (the map and "Where and when" show both).
+
+Tested on the localhost copy with `T-` records at tablet size (930 × 1240, E-ink on) and PC size, no
+console errors, test copy restored (15 markers): a split with no Until (the group's later moves do not
+take the member), a split ended by an Until and by a later membership From; an own place at the group's
+own place (no split); a conflict on the same date and one with no dates, each drawn at both places and
+listed; the same with the own place graded higher (a split) and the membership graded higher (the own
+place left out); grading a conflict away while the window count follows; own place with no date against a
+dated journey (joins when it sets out, no start place); a traveller who leaves at a stop (split), one who
+makes the whole journey (follows the group's next move); a group drawn as an area (no conflict); a group
+inside a group and a loop, as before; BC years. **Not checked on the Boox.**
 
 ## 21. Editing a time gap (asked 25 Nov 2026, built 25 Nov 2026)
 
