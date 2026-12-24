@@ -113,7 +113,7 @@ window.DataTab = (() => {
         h('td', {}, r.sourceId && Store.source(r.sourceId) ? `${Store.source(r.sourceId).title}${r.page ? ', ' + r.page : ''}` : ''),
         h('td', { class: 'narrow' }, UI.confidenceSelect(r.confidence, v => Store.updateRelation(r.id, { confidence: v })), r.confidence ? cellInput(r.reason, v => Store.updateRelation(r.id, { reason: v }), 'why') : null),
         cell(r.note, v => Store.updateRelation(r.id, { note: v })),
-        h('td', { class: 'narrow' }, over ? 'overruled' : 'active'),
+        h('td', { class: 'narrow' }, over ? 'overruled' : Relations.isLeftOut(r.id) ? 'left out: in a circle' : 'active'),
         h('td', { class: 'narrow' },
           h('button', { class: 'small', onclick: () => Store.updateRelation(r.id, { status: over ? 'active' : 'overruled' }) }, over ? 'Restore' : 'Overrule'), ' ',
           h('button', { class: 'small', title: 'Edit this time gap: its length, after or before, the dates it joins, its source and note', onclick: () => Relations.pick(r.to, { edit: r.id }) }, '✏️ Edit'), ' ',

@@ -8,6 +8,8 @@
  * The limits are worked out the way Primavera P6 works out early and late dates: a forward pass pushes each
  * earliest end up, a backward pass pulls each latest end down, and every tie is used both ways. A date with
  * limits and no date shows as its window; a window that has closed (earliest after latest) is a conflict.
+ * Limits that lead back to the date they began from, and have added time on the way, contradict each other
+ * whatever the dates are. Such a circle is looked for first, told as one conflict, and left out (31.2, `reckon`).
  *
  * Ties on a date (the original time gaps):
  *
@@ -123,8 +125,10 @@ window.Relations = (() => {
       undetermined = undet;
       Store.applySolved(results, undet);
       // the dates are settled: now the windows that the ties on the ends allow
-      const win = solveWindows();
-      Store.applyWindows(win.out);
+      let win = solveWindows();
+      // His limits showed that the app had picked the wrong fact for a marker's Begins or Ends (31.2, `guess` in lifeRels).
+      // They may have placed the right one now, so look once more.
+      if (Store.applyWindows(win.out) && win.guessed) { win = solveWindows(); Store.applyWindows(win.out); }
       conflicts = newConflicts.concat(win.conflicts);
       linkCauses();
       document.dispatchEvent(new CustomEvent('chrono-conflicts', { detail: { count: conflicts.length } }));
@@ -149,21 +153,18 @@ window.Relations = (() => {
     const lk = likelyOf(r), a = minOf(r), b = maxOf(r);
     return { lo: toDays(a) <= toDays(lk) ? a : lk, hi: toDays(b) >= toDays(lk) ? b : lk };
   }
-  function gapRels() {
-    const out = [];
-    for (const r of Store.relations()) {
-      if (r.status !== 'active' || isLimit(r) || !Store.refExists(r.from) || !Store.refExists(r.to)) continue;
-      if (Store.isUndetermined(r.from) || Store.isUndetermined(r.to)) continue;
-      const a = Store.slotTyped(r.from), b = Store.slotTyped(r.to);
-      if (!a || !b || a.date || b.date) continue;
-      const { lo, hi } = gapSpan(r);
-      out.push({ id: 'gap|' + r.id + '|min', from: r.from, to: r.to, part: 'min', years: lo.years, months: lo.months, days: lo.days });
-      out.push({ id: 'gap|' + r.id + '|max', from: r.from, to: r.to, part: 'max', years: hi.years, months: hi.months, days: hi.days });
-    }
-    return out;
+  function gapLimits(r) {
+    if (Store.isUndetermined(r.from) || Store.isUndetermined(r.to)) return [];
+    const a = Store.slotTyped(r.from), b = Store.slotTyped(r.to);
+    if (!a || !b || a.date || b.date) return [];
+    const { lo, hi } = gapSpan(r);
+    return [{ id: 'gap|' + r.id + '|min', from: r.from, to: r.to, part: 'min', years: lo.years, months: lo.months, days: lo.days },
+      { id: 'gap|' + r.id + '|max', from: r.from, to: r.to, part: 'max', years: hi.years, months: hi.months, days: hi.days }];
   }
+  const gapRels = () => Store.relations().filter(r => r.status === 'active' && !isLimit(r) && Store.refExists(r.from) && Store.refExists(r.to)).flatMap(gapLimits);
   const isGap = id => /^gap\|/.test(String(id));
-  const relOf = id => Store.relation(isGap(id) ? String(id).split('|')[1] : id); // the stored tie behind an id
+  const tieId = id => (isGap(id) ? String(id).split('|')[1] : String(id)); // a time gap makes two limits, but it is one tie
+  const relOf = id => Store.relation(tieId(id)); // the stored tie behind an id
   const givenRels = () => limitRels().concat(gapRels()); // the user's limits, and his time gaps that stand in as limits
   // What a slot starts from: a known date is its own earliest and latest (with its range, if it has one); a slot
   // with no date starts from whatever was typed in its earliest / latest boxes, or open.
@@ -174,9 +175,6 @@ window.Relations = (() => {
     const t = Store.slotTyped(ref) || { date: '', min: '', max: '' };
     return t.date ? (likely ? { min: t.date, max: t.date } : { min: t.min || t.date, max: t.max || t.date }) : { min: t.min, max: t.max };
   }
-  // Forward and backward pass over the limit ties. Returns slot key -> { E, L, eBy, lBy } where eBy / lBy name
-  // the tie that set that end ({ rel, back }: back = the tie was used from its far end), or null when the end is
-  // the slot's own.
   // A fact with a from and an until date carries one limit of its own: the until date is not before the from date.
   function ownRels(rels) {
     const seen = new Set(), out = [];
@@ -207,19 +205,25 @@ window.Relations = (() => {
   //    began (not asked of a birth: a father may die before his child is born).
   //  * A child's Begins is not before its parent's Begins (every "Parent of" tie).
   // Ids: 'life|<m1>|<slot1>|<m2>|<slot2>' and 'kin|…': slot2 is not before slot1. Switches: settings autoLife, autoKin.
-  // Every marker's Begins and Ends: marker id -> { b, e }, each { f, d, slot } or null. The Begins is its earliest
-  // dated fact of a type that begins the marker, the Ends its latest dated fact of a type that ends it (one with
-  // no date yet still counts when there is no other).
+  // Every marker's Begins and Ends: marker id -> { b, e }, each { f, t, d, slot, pick, sure } or null. The Begins is its
+  // earliest dated fact of a type that begins the marker, the Ends its latest dated fact of a type that ends it (one
+  // with no date yet still counts when there is no other). `sure`: by what was entered, no other fact can turn out to be
+  // the earlier (the later) one. A city destroyed twice, one of the two not dated: which is the last is only the app's
+  // pick. `pick` names it: 'pick|<marker id>|begins' or '…|ends'. `all`: every fact that begins (ends) the marker, as here.
   function spans() {
     const span = new Map();
     for (const m of Store.markers()) {
-      let b = null, e = null;
+      let b = null, e = null; const bs = [], es = [];
       for (const f of m.facts || []) {
         const t = Store.factType(f.typeId); if (!t || t.hasDate === false) continue;
         const w = Facts.when(f);
-        if (t.begins) { const d = D(w.date); if (!b || (d != null && (b.d == null || d < b.d))) b = { f, d, slot: 'fact:' + f.id }; }
-        if (t.ends) { const d = D(t.hasEnd ? (w.dateEnd || w.date) : w.date); if (!e || (d != null && (e.d == null || d > e.d))) e = { f, d, slot: 'fact:' + f.id + (t.hasEnd ? ':end' : '') }; }
+        if (t.begins) { const x = { f, t, d: D(w.date), slot: 'fact:' + f.id }; bs.push(x); if (!b || (x.d != null && (b.d == null || x.d < b.d))) b = x; }
+        if (t.ends) { const x = { f, t, d: D(t.hasEnd ? (w.dateEnd || w.date) : w.date), slot: 'fact:' + f.id + (t.hasEnd ? ':end' : '') }; es.push(x); if (!e || (x.d != null && (e.d == null || x.d > e.d))) e = x; }
       }
+      const entered = x => baseOf(key({ kind: 'marker', id: m.id, slot: x.slot })); // its date with its range, or its earliest / latest boxes
+      const notAfter = (x, y) => { const a = D(entered(x).max, true), z = D(entered(y).min); return a != null && z != null && a <= z; };
+      if (b) Object.assign(b, { pick: 'pick|' + m.id + '|begins', sure: bs.every(x => x === b || notAfter(b, x)), all: bs });
+      if (e) Object.assign(e, { pick: 'pick|' + m.id + '|ends', sure: es.every(x => x === e || notAfter(x, e)), all: es });
       span.set(m.id, { b, e });
     }
     return span;
@@ -228,35 +232,42 @@ window.Relations = (() => {
     const out = [], seen = new Set(), set = Store.settings();
     if (set.autoLife === false && set.autoKin === false) return out;
     const ref = (id, slot) => ({ kind: 'marker', id, slot });
-    const add = (kind, m1, s1, m2, s2) => {
+    // `guess`: the picks this limit rests on, when they are not sure: it holds as long as one of them is right. Between
+    // two facts that both end a marker it always rests on the pick: "this one is not after the last" says no more than
+    // which one was taken for the last. When such a limit goes round in a circle with limits of his, the pick was wrong
+    // and not his limit: `reckon` drops the pick, with every limit that rests on it (31.2).
+    // `also`: a limit for the search for circles only. Where two facts can begin a child, born and adopted, its parent
+    // does not begin after either of them, whichever is the earlier. With the picked one alone a circle came and went
+    // from one save to the next: leaving his limit out moves the other fact, and with it the pick.
+    const add = (kind, m1, s1, m2, s2, guess, also) => {
       if (m1 === m2 && s1 === s2) return;
       const id = [kind, m1, s1, m2, s2].join('|'); if (seen.has(id)) return;
-      seen.add(id); out.push({ id, from: ref(m1, s1), to: ref(m2, s2), part: 'min', years: 0, months: 0, days: 0 });
+      seen.add(id); out.push({ id, from: ref(m1, s1), to: ref(m2, s2), part: 'min', years: 0, months: 0, days: 0, guess, also });
     };
     const touched = new Set(given.flatMap(r => [key(r.from), key(r.to)]));
     const span = spans();
     if (set.autoLife !== false) for (const m of Store.markers()) {
       const own = span.get(m.id);
-      if (own.b && own.e && own.b.f !== own.e.f) add('life', m.id, own.b.slot, m.id, own.e.slot); // it does not end before it begins
+      if (own.b && own.e && own.b.f !== own.e.f) add('life', m.id, own.b.slot, m.id, own.e.slot, (!own.b.sure || own.e.t.begins) && (!own.e.sure || own.b.t.ends) ? [own.b.pick, own.e.pick] : null); // it does not end before it begins
       for (const f of m.facts || []) {
         const t = Store.factType(f.typeId); if (!t || t.hasDate === false) continue;
         if (t.outside != null ? t.outside : t.id === 'ft_named') continue; // this kind of fact may fall outside the lifetime
         const first = 'fact:' + f.id;
         const hasUntil = t.hasEnd && (!!(f.dateEnd || f.dateEndMin || f.dateEndMax) || touched.has(key(ref(m.id, first + ':end'))));
         const last = hasUntil ? first + ':end' : first;
-        if (own.b && own.b.f !== f) add('life', m.id, own.b.slot, m.id, first);
-        if (own.e && own.e.f !== f) add('life', m.id, last, m.id, own.e.slot);
+        if (own.b && own.b.f !== f) add('life', m.id, own.b.slot, m.id, first, !own.b.sure || t.begins ? [own.b.pick] : null);
+        if (own.e && own.e.f !== f) add('life', m.id, last, m.id, own.e.slot, !own.e.sure || t.ends ? [own.e.pick] : null);
         for (const p of f.participants || []) {
           const o = p.markerId !== m.id && span.get(p.markerId); if (!o) continue;
-          if (o.b) add('life', p.markerId, o.b.slot, m.id, last);
-          if (o.e && !t.begins) add('life', m.id, first, p.markerId, o.e.slot);
+          if (o.b) add('life', p.markerId, o.b.slot, m.id, last, o.b.sure ? null : [o.b.pick]);
+          if (o.e && !t.begins) add('life', m.id, first, p.markerId, o.e.slot, o.e.sure ? null : [o.e.pick]);
         }
       }
     }
     if (set.autoKin !== false) for (const l of Store.links()) {
       const lt = Store.linkType(l.typeId); if (!lt || lt.name.trim().toLowerCase() !== 'parent of') continue;
       const pa = span.get(l.fromId), ch = span.get(l.toId);
-      if (pa && ch && pa.b && ch.b) add('kin', l.fromId, pa.b.slot, l.toId, ch.b.slot);
+      if (pa && ch && pa.b && ch.b) for (const x of ch.b.all) add('kin', l.fromId, pa.b.slot, l.toId, x.slot, pa.b.sure ? null : [pa.b.pick], x !== ch.b);
     }
     return out;
   }
@@ -324,8 +335,10 @@ window.Relations = (() => {
   // Ends of the marker in the role and 2 the fact's date: "2 is not before / not after 1 plus the length", exactly
   // like a stored limit from 1 to 2 (so a "not after" rule and a length before need no swapping of ends).
   // Unlike the lifetime limits these count as ties (they are in `auto`, so in `tied`): a date no other tie touches
-  // still gets its window from a rule.
-  function roleRels() {
+  // still gets its window from a rule. With `also`, the ones for the search for circles too, as in lifeRels: what is
+  // not after the Begins is not after any fact that begins that marker, and what is not before the Ends not before any
+  // that ends it.
+  function roleRels(also) {
     const out = [], seen = new Set();
     const types = new Map(Store.factTypes().filter(t => t.hasDate !== false && t.roles.some(r => r.rules && r.rules.length)).map(t => [t.id, t]));
     if (!types.size) return out;
@@ -341,9 +354,13 @@ window.Relations = (() => {
           if (u.at === 'until' && !t.hasEnd) continue;
           const far = u.of === 'ends' ? o.e : o.b; if (!far) continue; // that marker has no Begins / Ends fact: the rule waits
           const slot = 'fact:' + f.id + (u.at === 'until' ? ':end' : '');
-          if (p.markerId === m.id && far.slot === slot) continue;
-          const id = ['role', t.id, role.id, u.id, p.markerId, far.slot, m.id, slot].join('|'); if (seen.has(id)) continue;
-          seen.add(id); out.push({ id, status: 'active', rule: true, from: ref(p.markerId, far.slot), to: ref(m.id, slot), part: u.part, years: u.years, months: u.months, days: u.days });
+          const rests = (u.part === 'max') === (u.of === 'ends'); // "not after the Ends" and "not before the Begins" rest on which fact that is (`guess`)
+          const tie = ['role', t.id, role.id, u.id, p.markerId, m.id, slot].join('|'); // one tie, whichever fact begins or ends that marker
+          for (const x of also && !rests ? far.all : [far]) {
+            if (p.markerId === m.id && x.slot === slot) continue;
+            const id = ['role', t.id, role.id, u.id, p.markerId, x.slot, m.id, slot].join('|'); if (seen.has(id)) continue;
+            seen.add(id); out.push({ id, tie, status: 'active', rule: true, from: ref(p.markerId, x.slot), to: ref(m.id, slot), part: u.part, years: u.years, months: u.months, days: u.days, guess: rests && !far.sure ? [far.pick] : null, also: x !== far });
+          }
         }
       }
     }
@@ -369,6 +386,7 @@ window.Relations = (() => {
   const isAuto = id => /^(seq|part|life|kin|role|next)\|/.test(String(id)); // a limit the app keeps by itself (not a tie the user made, so it cannot be overruled)
   const isLife = id => /^(life|kin)\|/.test(String(id));
   const isOwn = id => /^own\|/.test(String(id));
+  const isMine = id => isRole(id) || !(isAuto(id) || isOwn(id)); // a limit of the user's making: a tie, a time gap, or a date rule he wrote on a fact type
   // the words in front of one of the app's own limits in the conflicts panel
   const autoLead = id => (isNext(id) ? 'One journey after another: ' : isRole(id) ? 'A date rule of a fact type: ' : isPart(id) ? 'Part of a longer journey: ' : /^kin\|/.test(String(id)) ? 'Parent and child: ' : isLife(id) ? 'Within a lifetime: ' : 'The order of the journey: ');
   const isPart = id => /^part\|/.test(String(id));
@@ -384,40 +402,174 @@ window.Relations = (() => {
     const [, mid, a, b] = p;
     return `${Store.slotShort({ kind: 'marker', id: mid, slot: b })} is not before ${Store.slotShort({ kind: 'marker', id: mid, slot: a })}`;
   }
-  function windows(given, likely) {
-    const role = roleRels(), next = nextRels(), ties = given.concat(role, next); // a role's date rule counts as a tie on both its dates (27.1); so does one journey after another (28.2)
-    const auto = seqRels(next).concat(partRels(), role, next);
-    const rels = given.concat(ownRels(ties), auto, lifeRels(ties));
+  // The limits of one run, as { given, auto, rels, also }: the user's ties (`given`), the limits whose dates count as
+  // tied though no tie of his is on them (`auto`), all of them together (`rels`), and the ones only the search for
+  // circles reads (`also`, see lifeRels). `on` says which count (31.2).
+  function limitsOf(given, on) {
+    given = given.filter(on);
+    const roles = roleRels(true).filter(on), role = roles.filter(r => !r.also), next = nextRels(), ties = given.concat(role, next); // a role's date rule counts as a tie on both its dates (27.1); so does one journey after another (28.2)
+    const auto = seqRels(next).concat(partRels(), role, next), life = lifeRels(ties).filter(on);
+    return { given, auto, rels: given.concat(ownRels(ties), auto, life.filter(r => !r.also)), also: life.concat(roles).filter(r => r.also) };
+  }
+  // Forward and backward pass over the limits `rels`, round after round until nothing moves. Returns { W, rings }.
+  // W: slot key -> { E, L, eBy, lBy }, where eBy / lBy is the limit that set that end ({ rel, back, r, src }: back =
+  // it was used from its far end, src = the date it was read from), or null when the end is the slot's own.
+  // rings: circles met on the way that would never settle (31.2), when there are any; W is then not finished.
+  function windows(rels, likely) {
     const W = new Map();
-    const node = k => { if (!W.has(k)) { const b = baseOf(k, likely); W.set(k, { E: b.min || '', L: b.max || '', eBy: null, lBy: null }); } return W.get(k); };
-    const raise = (n, cand, by) => { if (cand && (!n.E || D(cand) > D(n.E))) { n.E = cand; n.eBy = by; return true; } return false; };
-    const lower = (n, cand, by) => { if (cand && (!n.L || D(cand, 1) < D(n.L, 1))) { n.L = cand; n.lBy = by; return true; } return false; };
-    const cap = 12 + rels.length * 4;
-    let looping = false;
-    for (let pass = 0; rels.length; pass++) {
+    const node = k => { if (!W.has(k)) { const b = baseOf(k, likely); W.set(k, { k, E: b.min || '', L: b.max || '', eBy: null, lBy: null, turns: 0 }); } return W.get(k); };
+    const raise = (n, cand, by) => { if (cand && (!n.E || D(cand) > D(n.E))) { n.E = cand; n.eBy = by; n.turns++; return true; } return false; };
+    const lower = (n, cand, by) => { if (cand && (!n.L || D(cand, 1) < D(n.L, 1))) { n.L = cand; n.lBy = by; n.turns++; return true; } return false; };
+    const work = rels.map(r => ({ r, a: node(key(r.from)), b: node(key(r.to)), o: offOf(r), seen: -1 }));
+    for (let pass = 1, look = 1; ; pass++) {
       let moved = false;
-      for (const r of rels) {
-        const a = node(key(r.from)), b = node(key(r.to)), o = offOf(r);
+      for (const w of work) {
+        const { r, a, b, o } = w;
+        if (w.seen === a.turns + b.turns) continue; // neither of its dates has moved since: it would say the same again
         if (r.part === 'min') { // b is not before a + o, so a is not after b - o
-          if (raise(b, a.E && Dates.addOffset(a.E, o), { rel: r.id, back: false })) moved = true;
-          if (lower(a, b.L && Dates.addOffset(b.L, neg(o)), { rel: r.id, back: true })) moved = true;
+          if (raise(b, a.E && Dates.addOffset(a.E, o), { rel: r.id, back: false, r, src: a })) moved = true;
+          if (lower(a, b.L && Dates.addOffset(b.L, neg(o)), { rel: r.id, back: true, r, src: b })) moved = true;
         } else {                // b is not after a + o, so a is not before b - o
-          if (lower(b, a.L && Dates.addOffset(a.L, o), { rel: r.id, back: false })) moved = true;
-          if (raise(a, b.E && Dates.addOffset(b.E, neg(o)), { rel: r.id, back: true })) moved = true;
+          if (lower(b, a.L && Dates.addOffset(a.L, o), { rel: r.id, back: false, r, src: a })) moved = true;
+          if (raise(a, b.E && Dates.addOffset(b.E, neg(o)), { rel: r.id, back: true, r, src: b })) moved = true;
         }
+        w.seen = a.turns + b.turns;
       }
-      if (!moved) break;
-      if (pass > cap) { looping = true; break; } // limits that chase each other round a loop and never settle
+      if (!moved) return { W, rings: [] };
+      if (pass < look) continue;
+      look = Math.ceil(pass * 1.5); // the certain circles are out already (`reckon`), so a look now and then will do
+      const rings = ringsIn(W, 'E').concat(ringsIn(W, 'L')).filter(ring => pass > 5000 || endless(ring));
+      if (rings.length) return { W, rings };
     }
-    return { W, looping, auto, rels };
+  }
+  // ---------- limits that go round in a circle (31.2) ----------
+  // Every limit says that one date is not before another plus a length ("not after" says it of the other date). When
+  // such steps lead back to the date they began from and have added time on the way ("Born is not before 5 years
+  // after Died", and by the lifetime rule "Died is not before Born"), they cannot all be true, whatever the dates
+  // are. The passes would push those dates on for ever, and every date after them.
+  //
+  // The circles that are certain, found by counting days and looking at no date: every date starts at nought, and each
+  // limit counts for the fewest days it can add (months differ in length, but any number of them stays within 4.4 days
+  // of the average, forwards or backwards). What still adds time when it comes round does so whatever the dates are.
+  // Returns the first ones it meets. With `found`, every one: found(rings) says which limits still count, and the count
+  // goes on with those from where it stands (a way round always adds time, wherever its dates had got to). In a long
+  // family line a wrong date rule makes a circle at every father, each hiding the next: starting afresh for each one
+  // took most of a second at 300 fathers.
+  function sureRings(rels, found) {
+    const fewest = o => { const m = o.years * 12 + o.months; return (m ? Math.floor(m * 30.436875) - 4 : 0) + o.days; };
+    const W = new Map(), node = ref => { const k = key(ref); if (!W.has(k)) W.set(k, { k, E: 0, eBy: null }); return W.get(k); };
+    let work = rels.map(r => {
+      const back = r.part === 'max', src = node(back ? r.to : r.from), o = offOf(r);
+      return { src, dst: node(back ? r.from : r.to), days: fewest(back ? neg(o) : o), by: { rel: r.id, back, r, src } };
+    });
+    for (let pass = 1, look = 1, last = 0; ; pass++) {
+      let moved = false;
+      for (const { src, dst, days, by } of work) if (src.E + days > dst.E) { dst.E = src.E + days; dst.eBy = by; moved = true; }
+      if (!moved) return [];
+      if (pass < look) continue;
+      const rings = ringsIn(W, 'E');
+      if (!rings.length) { look = pass + Math.ceil((pass - last) / 2); continue; } // a look now and then will do
+      if (!found) return rings;
+      const on = found(rings);
+      work = work.filter(w => on(w.by.r));
+      for (const n of W.values()) if (n.eBy && !on(n.eBy.r)) n.eBy = null;
+      last = pass; look = pass + 1;
+    }
+  }
+  // The circles in what W says so far, on one side ('E' earliest, 'L' latest). Each end remembers the limit that set
+  // it and the date that limit was read from: followed back, that comes to a date standing by itself, or round to
+  // where it began. One ring = { side, steps }: its limits (as in eBy / lBy) in the order they follow each other.
+  function ringsIn(W, side) {
+    const by = side === 'E' ? 'eBy' : 'lBy', seen = new Map(), out = [];
+    for (const start of W.values()) {
+      let n = start;
+      while (n[by] && !seen.has(n)) { seen.set(n, start); n = n[by].src; }
+      if (!n[by] || seen.get(n) !== start) continue; // a date by itself, or a way already followed
+      const steps = [];
+      do { steps.unshift(n[by]); n = n[by].src; } while (n[by] !== steps[steps.length - 1]);
+      out.push({ side, steps });
+    }
+    return out;
+  }
+  // The near misses, which the count of days cannot tell: months against days that are almost the same length. "5 months
+  // after" and "at most 150 days after" can both be true, in some parts of the year, and the passes find such a place by
+  // themselves; "1 month after" and "at most 27 days after" never can. Followed round by itself, does it settle?
+  function endless({ side, steps }) {
+    const up = side === 'E', offs = steps.map(by => (by.back ? neg(offOf(by.r)) : offOf(by.r)));
+    let v = steps[0].src[side];
+    for (let i = 0; i < 3000; i++) {
+      const w = offs.reduce((d, o) => Dates.addOffset(d, o), v);
+      if (!w || (up ? D(w) <= D(v) : D(w, 1) >= D(v, 1))) return false;
+      v = w;
+    }
+    return true;
+  }
+  // The same circle told with as few of the user's limits as still contradict each other, joined by the shortest ways
+  // along the limits the app keeps (none of those has a length, except the date rules, which are the user's).
+  // `own`: those limits by the date they start from (`ownWays`), `on`: which of them still count.
+  const tailOf = r => key(r.part === 'min' ? r.from : r.to), headOf = r => key(r.part === 'min' ? r.to : r.from); // the date at the head is not before the one at the tail
+  function ownWays(rels) {
+    const own = new Map();
+    for (const r of rels) if (!isMine(r.id)) push(own, tailOf(r), { to: headOf(r), r });
+    return own;
+  }
+  function smallest(own, ring, on) {
+    const his = x => x.steps.map(by => by.r).filter(r => isMine(r.id));
+    const ways = new Set(), ends = new Set(his(ring).map(tailOf));
+    for (const a of his(ring)) {
+      const came = new Map([[headOf(a), null]]); // grows while it is walked: nearest dates first
+      let to = ends.size - (ends.has(headOf(a)) ? 1 : 0);
+      for (const k of came.keys()) {
+        if (!to) break; // every date asked for is reached
+        for (const x of own.get(k) || []) if (!came.has(x.to) && on(x.r)) { came.set(x.to, x.r); if (ends.has(x.to)) to--; }
+      }
+      for (const b of his(ring)) for (let r = came.get(tailOf(b)); r; r = came.get(tailOf(r))) ways.add(r);
+    }
+    const round = list => sureRings([...ways, ...list])[0];
+    let best = round(his(ring)) || ring;
+    for (const r of his(best)) {
+      const now = his(best), less = now.includes(r) && round(now.filter(x => x !== r));
+      if (less) best = less;
+    }
+    return his(best).length < his(ring).length ? smallest(own, best, on) : best; // fewer limits: only the ways between those
+  }
+  // The windows under the user's limits `given`. Circles come first: his own limits in one are left out, all alike
+  // (the app does not choose which is wrong), and the rest is worked out as if they were not there. A circle that rests
+  // on a pick of the app's (`guess` in lifeRels) is no fault of his: the pick is dropped and nothing is said. So the
+  // circles that rest on no pick are taken out before any other is looked for. Returns what limitsOf gives for the
+  // limits that count, with W, circles: [ring], left: the ties left out (ids as tieId gives, a date rule by its `tie`)
+  // and the picks dropped, and guessed: whether any were.
+  function reckon(given) {
+    const left = new Set(), circles = []; let guessed = false;
+    const tieOf = r => r.tie || tieId(r.id), on = r => !left.has(tieOf(r)) && !(r.guess && r.guess.every(k => left.has(k)));
+    for (;;) {
+      const L = limitsOf(given, on), all = L.rels.concat(L.also), certain = all.filter(r => !r.guess), before = left.size;
+      const found = (rels, own) => rings => {
+        own = own || ownWays(rels);
+        for (const ring of rings) {
+          const c = smallest(own, ring, on), his = c.steps.map(by => by.r).filter(r => isMine(r.id)).map(tieOf), guess = c.steps.flatMap(by => by.r.guess || []);
+          if (his.some(id => left.has(id))) continue; // the same circle, met from its other side
+          if (guess.length) { guess.forEach(k => left.add(k)); guessed = true; continue; }
+          his.forEach(id => left.add(id));
+          circles.push(c);
+        }
+        return on;
+      };
+      sureRings(certain, found(certain));
+      if (left.size === before && certain.length < all.length) sureRings(all, found(all));
+      if (left.size !== before) continue; // the app's own limits hang on what is tied: gather them afresh
+      const run = windows(L.rels);
+      found(all)(run.rings);
+      if (left.size === before) return Object.assign(L, { W: run.W, circles, left, guessed });
+    }
   }
   let winInfo = new Map(), softInfo = new Map(); // the windows of the first pass, and of the second (the dates in the date boxes alone)
+  let leftOut = new Set(); // the ties left out because they go round in a circle
   const closed = n => !!(n.E && n.L && D(n.E) > D(n.L, 1) && !Dates.sameDate(n.E, n.L));
   function solveWindows() {
-    const rels = givenRels();
-    const { W, looping, auto, rels: all } = windows(rels);
-    winInfo = W;
-    const tied = new Set(rels.concat(auto).flatMap(r => [key(r.from), key(r.to)])); // dates that a tie really touches, the dates of a journey with stops, and both dates of a role's date rule
+    const { W, given, auto, rels: all, circles, left, guessed } = reckon(givenRels());
+    winInfo = W; leftOut = left;
+    const tied = new Set(given.concat(auto).flatMap(r => [key(r.from), key(r.to)])); // dates that a tie really touches, the dates of a journey with stops, and both dates of a role's date rule
     tiedKeys = tied;
     const out = new Map(), shut = [];
     for (const [k, n] of W) {
@@ -435,7 +587,7 @@ window.Relations = (() => {
     // A date with a latest and no earliest ("before 1821 BC": a birth with only the lifetime rule over it) sits at
     // that latest, which is no place to move others up to: it once put every journey of that person on the day of
     // the latest (28.4). Such a date moves nothing, and is itself brought down to what must follow it.
-    if (!looping && !shut.length) {
+    if (!shut.length) {
       const still = new Map(), P = new Map(), pushed = new Set();
       const typed = k => Store.slotTyped(Store.parseRefKey(k)) || { date: '' };
       const isStill = k => { if (!still.has(k)) still.set(k, !tied.has(k) || (!Store.isUndetermined(Store.parseRefKey(k)) && !!typed(k).date)); return still.get(k); };
@@ -469,16 +621,30 @@ window.Relations = (() => {
       }
       for (const [k, v] of P) { const o = out.get(k); if (o && v && !isStill(k) && v !== middle(k)) o.at = v; }
     }
-    const list = shutEntries(shut, false);
-    if (looping && !list.length) list.push({ key: 'win:loop', window: true, loop: true, rels: rels.map(r => r.id), slots: [] });
+    const list = circleEntries(circles).concat(shutEntries(shut, false));
     // Second pass: the same limits over the most likely dates alone. Dates that fit only because their ranges are
     // wide (a child typed 50 years before its father, each give or take 100) are reported too, as a softer entry.
-    if (!looping) {
-      const N = windows(rels, true);
-      softInfo = N.W;
-      if (!N.looping) list.push(...shutEntries([...N.W].filter(([k, n]) => closed(n) && !(W.get(k) && W.get(k).conflict)), true));
+    const N = windows(all, true);
+    softInfo = N.W;
+    if (!N.rings.length) list.push(...shutEntries([...N.W].filter(([k, n]) => closed(n) && !(W.get(k) && W.get(k).conflict)), true));
+    return { out, conflicts: list, guessed };
+  }
+  // One entry for each circle: { loop: true, ring, rels, slots: its dates, more }. It is told from the limit he changed
+  // last, most likely the one just entered. Circles made by the same date rules of a fact type (one at every father
+  // and child) are one mistake: one entry, with the others in `more`.
+  function circleEntries(circles) {
+    const made = new Map();
+    for (const c of circles) {
+      const age = by => (isMine(by.r.id) ? (relOf(by.r.id) || {}).updatedAt || 0 : -1);
+      const i = c.steps.reduce((m, by, j) => (age(by) > age(c.steps[m]) ? j : m), 0);
+      const ring = { side: c.side, steps: c.steps.slice(i).concat(c.steps.slice(0, i)) };
+      const ids = ring.steps.map(by => by.r.id), his = ids.filter(isMine);
+      const ck = 'circle:' + (his.every(isRole) ? his.map(id => id.split('|').slice(0, 4).join('|')).sort() : ids).join('+');
+      if (made.has(ck)) made.get(ck).more.push(ring);
+      else made.set(ck, { key: ck, window: true, loop: true, soft: false, ring, rels: ids, slots: [], more: [] });
+      made.get(ck).slots.push(...ring.steps.map(by => ({ ref: Store.parseRefKey(by.src.k) })));
     }
-    return { out, conflicts: list };
+    return [...made.values()];
   }
   // One broken limit closes the window of every date along its path. The dates where a tie arrives head-on are
   // the ones to show; the others (reached by working backwards) only repeat them. And of those, a date neither of
@@ -506,7 +672,8 @@ window.Relations = (() => {
     const ties = Store.relationsOfRef(ref).filter(r => r.status === 'active' && isLimit(r));
     return { E: n ? n.E : '', L: n ? n.L : '', eBy: n ? n.eBy : null, lBy: n ? n.lBy : null, conflict: !!(n && n.conflict),
       auto: !!(n && ((n.eBy && isAuto(n.eBy.rel)) || (n.lBy && isAuto(n.lBy.rel)))), // an end is set by the order of a journey's stops, or by a role's date rule
-      minTies: ties.filter(r => (r.part === 'min') === Store.sameRef(r.to, ref)), maxTies: ties.filter(r => (r.part === 'max') === Store.sameRef(r.to, ref)) };
+      minTies: ties.filter(r => (r.part === 'min') === Store.sameRef(r.to, ref)), maxTies: ties.filter(r => (r.part === 'max') === Store.sameRef(r.to, ref)),
+      left: ties.filter(r => leftOut.has(r.id)) }; // the ones that go round in a circle, and do not count until that is put right (31.2)
   }
   const lenWords = o => [[o.years, 'year'], [o.months, 'month'], [o.days, 'day']].filter(([n]) => n).map(([n, w]) => `${Math.abs(n)} ${w}${Math.abs(n) === 1 ? '' : 's'}`).join(' ');
   const isNeg = o => (o.years || o.months || o.days) < 0;
@@ -648,14 +815,23 @@ window.Relations = (() => {
     const ready = rows.filter(r => r.slotKey);
     const bits = [];
     const dateRow = ready.find(r => r.part === 'date');
+    let d = null, gap = [];
     if (dateRow) {
-      const v = Store.slotValue(Store.parseRefKey(dateRow.slotKey));
-      const d = v ? Dates.addOffset(v, offOf(rowRelation(thisRef, dateRow, {}))) : null;
+      const rel = Object.assign(rowRelation(thisRef, dateRow, {}), { id: 'new' }), v = Store.slotValue(rel.from);
+      d = v ? Dates.addOffset(v, offOf(rel)) : null;
       bits.push(d ? Dates.formatInput(d) : 'a date, once the other date is known');
+      if (!v === !Store.slotValue(thisRef)) gap = gapLimits(rel); // neither date known: the two limits it will count as (28.5); with something to start from at one end only, the other is reckoned from it
     }
     const extra = ready.filter(r => r.part !== 'date').map((r, i) => Object.assign(rowRelation(thisRef, r, {}), { id: 'new' + i }));
-    if (extra.length || !dateRow) {
-      const n = windows(givenRels().filter(r => r.id !== skipId && !String(r.id).startsWith('gap|' + skipId + '|')).concat(extra)).W.get(key(thisRef));
+    const given = givenRels().filter(r => tieId(r.id) !== skipId), mine = extra.concat(gap);
+    // a row that goes round in a circle (31.2)
+    const run = mine.length || !dateRow ? reckon(given.concat(mine)) : null, c = run && run.circles.find(c => c.steps.some(by => mine.includes(by.r)));
+    if (c) {
+      const rest = c.steps.filter(by => !mine.includes(by.r)).map(by => limitLine(by.r, ' is '));
+      if (!d) bits.length = 0;
+      bits.push(`not possible: ${Store.slotLabel(thisRef)} ${roundText(c)}${rest.length ? ', because ' + rest.join(', and ') : ': these rows contradict each other'}`);
+    } else if (extra.length || !dateRow) {
+      const n = (gap.length ? reckon(given.concat(extra)) : run).W.get(key(thisRef));
       if (n && closed(n)) bits.push(`no room: not before ${Dates.formatInput(n.E)} yet not after ${Dates.formatInput(n.L)}`);
       else if (n && !dateRow) bits.push(Facts.whenText(false, '', '', '', n.E, n.L) || 'no limit yet (the other date is not known)');
       else if (n && (n.E || n.L)) bits.push('within ' + Facts.whenText(false, '', '', '', n.E, n.L));
@@ -817,9 +993,10 @@ window.Relations = (() => {
   // (c.cause = { key, ref }), so the panel can say "start with this one".
   function linkCauses() {
     const slotsOf = c => (c.window ? c.slots.map(x => key(x.ref)) : [c.key]);
-    const at = new Map(); conflicts.forEach(c => slotsOf(c).forEach(k => { if (!at.has(k)) at.set(k, c); }));
+    const at = new Map(); conflicts.forEach(c => { if (!c.loop) slotsOf(c).forEach(k => { if (!at.has(k)) at.set(k, c); }); }); // a circle (31.2) says nothing about the dates in it, so nothing follows from it, nor it from anything
     for (const c of conflicts) {
       c.cause = null;
+      if (c.loop) continue;
       const mine = new Set(slotsOf(c)), ends = [];
       if (!c.window) ends.push(c.ref);
       else for (const x of c.slots) for (const side of ['E', 'L']) { const t = traceEnd(infoOf(c), x.ref, side); if (t.length) ends.push(t[t.length - 1].ref); }
@@ -834,10 +1011,29 @@ window.Relations = (() => {
     if (t.date) return soft && (t.min || t.max) ? `${Dates.formatInput(t.date)} in its date box (its range is ${Dates.formatInput(t.min || t.date)} to ${Dates.formatInput(t.max || t.date)})` : Dates.formatRange(t.date, t.min, t.max);
     return [t.min ? 'not before ' + Dates.formatInput(t.min) : '', t.max ? 'not after ' + Dates.formatInput(t.max) : ''].filter(Boolean).join(', ');
   }
+  // One limit in words, said of the date it belongs to: "Seth · Born: not before 130 years after Adam · Born"
+  // (`is`: what stands between the date and the words).
+  function limitLine(r, is = ': ') {
+    const at = Store.slotLabel(r.to) + is, gap = isGap(r.id) && relOf(r.id), x = isRole(r.id) && roleRule(r.id);
+    if (gap) return `${describeRelation(gap)} (the time gap; neither date is known yet)`;
+    if (isOwn(r.id)) return `${at}not before ${Store.slotLabel(r.from)} (it does not end before it begins)`;
+    if (isAuto(r.id) && !x) return at + governText({ rel: r.id, back: false });
+    return at + limitText(r.part, offOf(r), Store.slotLabel(r.from)) + (x ? ` (${roleTag(x)})` : '');
+  }
+  // What a circle asks of a date in it (31.2): "would have to be 5 years after itself"
+  function roundText({ side, steps }) {
+    let m = 0, d = 0;
+    for (const by of steps) { const s = (by.back ? -1 : 1) * (side === 'E' ? 1 : -1); m += s * (by.r.years * 12 + by.r.months); d += s * by.r.days; }
+    const len = m < 0 || d < 0 ? '' : lenWords({ years: Math.floor(m / 12), months: m % 12, days: d });
+    return `would have to be ${len ? len + ' after' : 'later than'} itself`;
+  }
   // 24.1: one sentence that names both sides of a conflict (x: which of its dates, the first when left out).
   function conflictText(c, x) {
     if (!c.window) return `${Store.slotLabel(c.ref)}: two chains of time gaps give this date different values.`;
-    if (c.loop) return 'These limits chase each other round and never settle.';
+    if (c.loop) { // (x: under a date, the circle that this date is in)
+      const ring = (x && [c.ring, ...c.more].find(g => g.steps.some(by => by.src.k === key(x.ref)))) || c.ring;
+      return `${Store.slotLabel(ring.steps[0].r.to)} ${roundText(ring)}. These limits go round in a circle and cannot all be true, whatever the dates are.`;
+    }
     x = x || c.slots[0];
     const name = Store.slotLabel(x.ref), n = infoOf(c).get(key(x.ref)) || {}, E = Dates.formatInput(x.E), L = Dates.formatInput(x.L);
     const lead = c.soft ? 'Going by the dates in the date boxes: ' : '';
@@ -862,6 +1058,18 @@ window.Relations = (() => {
   function todoText(c) {
     const tail = ' The lines above end where a date was typed or a tie was made: open the one that is wrong and correct it there. A date that says "reckoned" cannot be corrected in its own box.';
     if (c.cause) return 'Correct the conflict this one follows from first. This one should then clear by itself.';
+    // 28.2: "one journey after another" is in it. It is the app's own, so say what it assumes and where it is switched.
+    const nx = c.rels.some(isNext) ? ' "One journey after another" is a rule the app keeps: for a traveller who makes both, a journey that sets out from the place where another arrives is taken to be the later of the two. If that does not hold here, untick it in Library → Time gaps.' : '';
+    if (c.loop) { // 31.2
+      const his = c.rels.filter(isMine), rules = his.some(isRole), ties = !his.every(isRole);
+      const typeAt = ref => { const f = ((Store.marker(ref.id) || {}).facts || []).find(x => 'fact:' + x.id === ref.slot.replace(/:end$/, '')); return f && Store.factType(f.typeId); };
+      const loose = c.rels.filter(isLife).flatMap(relEnds).map(typeAt).find(t => t && !t.begins && !t.ends); // a kind of fact that can be let off the lifetime rule
+      return 'One of the lines above is wrong.' + (ties ? ' Often "after" was chosen where "before" was meant, or Earliest where Latest was meant. Press Edit tie and correct it, or Overrule to leave it out.' : '')
+        + (rules ? ' A date rule of a fact type is part of this. The rule is yours: the Fact type button opens it (Library → Fact types), and every fact of that type follows at once.' : '')
+        + (his.length < c.rels.length ? ' A line with only an Open button is a rule the app keeps by itself, read from your facts. If that one does not fit, correct the fact it comes from (who the parent is, who takes part, the order of the stops).' : '')
+        + (loose ? ` If the lifetime rule does not fit the ${loose.name} fact type, tick "may fall outside the lifetime" on it (Library → Fact types).` : '') + nx
+        + ' Until then the app leaves your own limits in this circle out, and works out every other date without them.';
+    }
     // 27.1: a date rule of a fact type is in it. The rule is the user's own, so say where it is changed.
     const rule = c.rels.some(isRole) ? ' A date rule of a fact type is part of this. The rule is yours: change or remove it in Library → Fact types → the pencil on the fact type → the role\'s date rules (the Fact type button above opens it), and every fact of that type follows at once. To let one fact off, open it in its marker and tick "does not follow its type\'s date rules".' : '';
     if (c.soft) return 'The ranges of these dates still overlap, so this is a warning. Usually one date was typed where it should have been worked out, or is left over from an earlier time gap.' + tail + rule;
@@ -869,8 +1077,6 @@ window.Relations = (() => {
     if (!c.rels.length) return 'One of these dates was typed outside its own earliest or latest box. Correct the box in its marker.';
     if (c.rels.every(isOwn)) return 'Correct the From or the Until.' + tail;
     if (c.rels.some(isLife) && c.rels.every(r => isAuto(r) || isOwn(r))) return 'Correct the date that is wrong.' + tail + ' If the rule does not fit a kind of fact, tick "may fall outside the lifetime" on its fact type (Library → Fact types); the rules themselves are switched in Library → Time gaps.';
-    // 28.2: "one journey after another" is in it. It is the app's own, so say what it assumes and where it is switched.
-    const nx = c.rels.some(isNext) ? ' "One journey after another" is a rule the app keeps: for a traveller who makes both, a journey that sets out from the place where another arrives is taken to be the later of the two. If that does not hold here, untick it in Library → Time gaps.' : '';
     if (nx && c.rels.every(r => isAuto(r) || isOwn(r))) return 'Correct the date that is out of order.' + tail + nx;
     if (c.rels.some(isPart)) return 'Correct a date, or clear the "Part of" box on the shorter journey. The app does not choose between them.' + tail;
     if (c.rels.every(isAuto)) return 'Correct the date that is out of order, or put the places in the order they were reached.' + tail;
@@ -887,19 +1093,23 @@ window.Relations = (() => {
     const body = h('div');
     let m = null;
     const open = ref => { if (m) m.close(); Editor.open(ref.id, ref.slot); };
+    const line = (text, r, extra) => h('div', { class: 'rel-cand' }, h('div', { class: 'grow' }, text), ...(extra || []), h('button', { class: 'small', title: 'Open this marker at this date', onclick: () => open(r) }, 'Open'));
+    // the verse and the buttons of a limit he made himself; the app's own limits have none
+    const tieOf = id => (isMine(id) && !isRole(id) ? relOf(id) : null);
+    const verse = id => { const r = tieOf(id); return r && r.page ? ` (${r.page})` : ''; };
+    const tools = id => {
+      const r = tieOf(id), rule = isRole(id) ? roleRule(id) : null; // a role's date rule: no Overrule, but its fact type opens from here
+      return rule ? [h('button', { class: 'small', title: `Open the ${rule.t.name} fact type, where this rule is written (Library → Fact types)`, onclick: () => DataTab.editFactType(rule.t.id) }, 'Fact type')] :
+        r ? [h('button', { class: 'small', title: 'Change this tie', onclick: () => pick(null, { edit: r.id, onDone: render }) }, 'Edit tie'),
+          h('button', { class: 'small', title: 'Keep the record but leave it out of the reckoning', onclick: () => { Store.updateRelation(r.id, { status: 'overruled' }); render(); } }, 'Overrule')] : null;
+    };
     // 24.2: the lines under one end of a date: each limit it passes, then what was entered at the far end
     const traceLines = (c, ref, side) => {
-      const line = (text, r, extra) => h('div', { class: 'rel-cand' }, h('div', { class: 'grow' }, text), ...(extra || []), h('button', { class: 'small', title: 'Open this marker at this date', onclick: () => open(r) }, 'Open'));
       const out = [];
       traceEnd(infoOf(c), ref, side).forEach((s, i) => {
         const arrow = i ? '← ' : '';
         if (s.by) {
-          const r = !isAuto(s.by.rel) && !isOwn(s.by.rel) ? relOf(s.by.rel) : null;
-          const rule = isRole(s.by.rel) ? roleRule(s.by.rel) : null; // a role's date rule: no Overrule, but its fact type opens from here
-          out.push(line(`${arrow}${Store.slotLabel(s.ref)} is not ${side === 'E' ? 'before' : 'after'} ${Dates.formatInput(s.value)}: ${governText(s.by)}${r && r.page ? ` (${r.page})` : ''}`, s.ref,
-            rule ? [h('button', { class: 'small', title: `Open the ${rule.t.name} fact type, where this rule is written (Library → Fact types)`, onclick: () => DataTab.editFactType(rule.t.id) }, 'Fact type')] :
-            r ? [h('button', { class: 'small', title: 'Change this tie', onclick: () => pick(null, { edit: r.id, onDone: render }) }, 'Edit tie'),
-              h('button', { class: 'small', title: 'Keep the record but leave it out of the reckoning', onclick: () => { Store.updateRelation(r.id, { status: 'overruled' }); render(); } }, 'Overrule')] : null));
+          out.push(line(`${arrow}${Store.slotLabel(s.ref)} is not ${side === 'E' ? 'before' : 'after'} ${Dates.formatInput(s.value)}: ${governText(s.by)}${verse(s.by.rel)}`, s.ref, tools(s.by.rel)));
           return;
         }
         // the far end: a date of its own, typed or reckoned by a time gap
@@ -913,7 +1123,14 @@ window.Relations = (() => {
     };
     const winCard = c => {
       const card = h('div', { class: 'card conflict-card' + (c.cause ? ' follows' : ''), 'data-ckey': c.key });
-      if (c.loop) { card.append(h('div', { class: 'conflict-say' }, '⚠ ' + conflictText(c))); return card; }
+      if (c.loop) { // 31.2: the limits in the circle, each once, in the order they follow each other
+        card.append(h('div', { class: 'conflict-say' }, '⚠ ' + conflictText(c)), h('div', { class: 'conflict-side' }, 'The limits in the circle'));
+        for (const { r } of c.ring.steps) card.append(line(limitLine(r) + verse(r.id), r.to, tools(r.id)));
+        const n = c.more.length;
+        if (n) card.append(h('div', { class: 'rel-cand' }, h('div', { class: 'grow' }, `The same rules go round at ${n} more date${n > 1 ? 's' : ''}: ${c.more.slice(0, 8).map(x => Store.slotLabel(x.steps[0].r.to)).join(', ')}${n > 8 ? '…' : ''}`)));
+        card.append(h('p', { class: 'hint' }, h('strong', {}, 'What to do. '), todoText(c)));
+        return card;
+      }
       c.slots.forEach((x, i) => {
         card.append(h('div', { class: 'conflict-say' }, '⚠ ' + conflictText(c, x)));
         if (c.cause && !i) card.append(h('div', { class: 'conflict-follows' }, `This follows from the conflict at ${Store.slotLabel(c.cause.ref)}: the date here is reckoned from that one.`));
@@ -992,5 +1209,5 @@ window.Relations = (() => {
     solve();
   }
 
-  return { init, solve, pick, convert, showConflicts, slotState, windowOf, governText, roleLimits: roleRels, roleText, ruleText, badgesHTML, describeDerived, describeRelation, agree, conflictNote, markerConflicts, conflicts: () => conflicts.concat(placeConflicts()), undetermined: () => undetermined };
+  return { init, solve, pick, convert, showConflicts, slotState, windowOf, isLeftOut: id => leftOut.has(id), governText, roleLimits: () => roleRels(), roleText, ruleText, badgesHTML, describeDerived, describeRelation, agree, conflictNote, markerConflicts, conflicts: () => conflicts.concat(placeConflicts()), undetermined: () => undetermined };
 })();

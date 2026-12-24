@@ -467,11 +467,13 @@ window.Editor = (() => {
     let winCaption = null;
     if (hasWin && !undet) {
       const more = n => (n > 1 ? ` (and ${n - 1} more)` : '');
-      const lines = [];
-      if (win.E && win.eBy) lines.push(`⛓ earliest ${Dates.formatInput(win.E)}: ${Relations.governText(win.eBy)}${more(win.minTies.length)}`);
-      else if (win.minTies.length) lines.push(`⛓ earliest: ${win.minTies.length} tie${win.minTies.length > 1 ? 's' : ''}, waiting for the other date${win.minTies.length > 1 ? 's' : ''}`);
-      if (win.L && win.lBy) lines.push(`⛓ latest ${Dates.formatInput(win.L)}: ${Relations.governText(win.lBy)}${more(win.maxTies.length)}`);
-      else if (win.maxTies.length) lines.push(`⛓ latest: ${win.maxTies.length} tie${win.maxTies.length > 1 ? 's' : ''}, waiting for the other date${win.maxTies.length > 1 ? 's' : ''}`);
+      const lines = [], left = win.left.length, count = ties => ties.filter(r => !win.left.includes(r)).length;
+      const nMin = count(win.minTies), nMax = count(win.maxTies);
+      if (win.E && win.eBy) lines.push(`⛓ earliest ${Dates.formatInput(win.E)}: ${Relations.governText(win.eBy)}${more(nMin)}`);
+      else if (nMin) lines.push(`⛓ earliest: ${nMin} tie${nMin > 1 ? 's' : ''}, waiting for the other date${nMin > 1 ? 's' : ''}`);
+      if (win.L && win.lBy) lines.push(`⛓ latest ${Dates.formatInput(win.L)}: ${Relations.governText(win.lBy)}${more(nMax)}`);
+      else if (nMax) lines.push(`⛓ latest: ${nMax} tie${nMax > 1 ? 's' : ''}, waiting for the other date${nMax > 1 ? 's' : ''}`);
+      if (left) lines.push(`⛓ ${left} tie${left > 1 ? 's' : ''} on this date left out for now: ${left > 1 ? 'they go' : 'it goes'} round in a circle (see ⚠ Conflicts)`); // 31.2
       const a = Dates.parse(win.E), b = Dates.parse(win.L);
       if (a && b && !win.conflict && b.y - a.y > 0) lines.push(`window ${b.y - a.y} year${b.y - a.y === 1 ? '' : 's'}`);
       winCaption = h('div', { class: 'rel-caption' }, ...lines.map(t => h('div', {}, t)));
@@ -1095,7 +1097,7 @@ window.Editor = (() => {
       out.push(h('div', { class: 'tie-item' + (over ? ' overruled' : '') },
         h('span', { class: 'rel-badge chain' }, '⛓'),
         h('div', { class: 'grow' }, h('div', {}, Relations.describeRelation(r)),
-          h('div', { class: 'sub' }, [over ? 'overruled' : null, r.note, r.sourceId && Store.source(r.sourceId) ? `📖 ${Store.source(r.sourceId).title}${r.page ? ', ' + r.page : ''}` : null].filter(Boolean).join(' · '))),
+          h('div', { class: 'sub' }, [over ? 'overruled' : Relations.isLeftOut(r.id) ? 'left out: in a circle' : null, r.note, r.sourceId && Store.source(r.sourceId) ? `📖 ${Store.source(r.sourceId).title}${r.page ? ', ' + r.page : ''}` : null].filter(Boolean).join(' · '))),
         h('button', { type: 'button', class: 'small', title: 'Edit this time gap: its length, after or before, the dates it joins, its source and note', onclick: () => Relations.pick(r.to, { edit: r.id, onDone: () => syncDraftFromStore(true) }) }, '✏️ Edit'),
         h('button', { type: 'button', class: 'small', title: over ? 'Use this time gap again' : 'Keep the record but leave it out of the maths', onclick: () => Store.updateRelation(r.id, { status: over ? 'active' : 'overruled' }) }, over ? 'Restore' : 'Overrule'),
         h('button', { type: 'button', class: 'small', title: 'Delete time gap', onclick: () => { if (confirm('Delete this time gap?')) Store.deleteRelation(r.id); } }, '✕')));
