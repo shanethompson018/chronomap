@@ -260,7 +260,8 @@ window.MapView = (() => {
       let w = weightIn(t, arrival(mv));
       if (w <= 0) continue;
       if (mv.dateEnd) w *= weightOut(t, dayRange(mv.dateEndMin || mv.dateEnd, mv.dateEndMin && mv.dateEndMin !== mv.dateEndMax ? mv.dateEnd : '', mv.dateEndMax || mv.dateEnd));
-      else { const next = moves.slice(i + 1).find(x => x.date); if (next) w *= 1 - weightIn(t, arrival(next)); }
+      else { const next = moves.slice(i + 1).find(x => x.date && (!x.track || !mv.track || x.track === mv.track)); if (next) w *= 1 - weightIn(t, arrival(next)); } // (20.3: a place in conflict is not ended by the place it is in conflict with)
+      if (mv.unsure) w *= 0.6; // one of two places at the same time: nothing is chosen, both are drawn
       if (w > 0.02) out.push({ mv, w });
     }
     return out;
@@ -419,7 +420,8 @@ window.MapView = (() => {
       UI.h('ul', { class: 'fact-list group-list' }, ...g.ids.map(id => {
         const m = Store.marker(id);
         return m ? UI.h('li', {}, UI.h('span', { class: 'swatch sm', style: { background: Store.displayColor(m) } }, Store.displayIcon(m)), ' ',
-          UI.h('a', { class: 'mlink', 'data-action': 'goto-marker', 'data-id': id, title: canZoom ? 'Zoom in to this marker and open its information' : 'Open its information' }, Store.displayName(m))) : null;
+          UI.h('a', { class: 'mlink', 'data-action': 'goto-marker', 'data-id': id, title: canZoom ? 'Zoom in to this marker and open its information' : 'Open its information' }, Store.displayName(m)),
+          g.unsure && g.unsure.has(id) ? UI.h('span', { class: 'muted' }, ' · ? here or elsewhere: in conflict') : null) : null;
       })),
       !away.length ? null : UI.h('div', { class: 'info-cat' }, 'Members elsewhere at this date:'),
       !away.length ? null : UI.h('ul', { class: 'fact-list group-list' }, ...away.map(({ m, of }) => UI.h('li', {}, UI.h('span', { class: 'swatch sm', style: { background: Store.displayColor(m) } }, Store.displayIcon(m)), ' ',
@@ -471,7 +473,10 @@ window.MapView = (() => {
   function upsertStack(s) {
     // the marker the others are located at (a town with the people in it) gives the pin its name and colour
     // (20.1: so does a group with the members who are with it; of a group inside a group, the outer one)
-    const hosts = s.items.filter(it => s.items.some(o => o.mv.atMarkerId === it.m.id || o.mv.viaGroup === it.m.id));
+    // (20.3: a member whose own place is the group's place has no copy of it, so the membership itself is looked at too)
+    const tt = time(), inIt = new Set(s.items.map(it => it.m.id));
+    const hasMember = id => Store.linksOf(id).some(l => l.toId === id && l.fromId !== id && inIt.has(l.fromId) && Facts.memberTie(Store.linkType(l.typeId)) && Store.linkActiveAt(l, tt));
+    const hosts = s.items.filter(it => s.items.some(o => o.mv.atMarkerId === it.m.id || o.mv.viaGroup === it.m.id) || hasMember(it.m.id));
     const hostIt = hosts.find(it => !hosts.some(o => o !== it && it.mv.viaGroup === o.m.id)) || hosts[0] || null;
     const first = hostIt || s.items[0];
     const ids = [...new Set([first.m.id, ...s.items.map(it => it.m.id)])];
@@ -479,7 +484,7 @@ window.MapView = (() => {
     let g = layers.get(key);
     const fresh = !g;
     if (fresh) g = { key, kind: 'pin', isGroup: true, stack: true };
-    Object.assign(g, { ids, ll: pinLL(first.geo), spread: s.spread, same: s.same, hostId: hostIt ? hostIt.m.id : null, name: hostIt ? Store.nameAt(hostIt.m, ignoreTime ? null : t) : '',
+    Object.assign(g, { ids, unsure: new Set(s.items.filter(it => it.mv.unsure).map(it => it.m.id)), ll: pinLL(first.geo), spread: s.spread, same: s.same, hostId: hostIt ? hostIt.m.id : null, name: hostIt ? Store.nameAt(hostIt.m, ignoreTime ? null : t) : '',
       color: hostIt ? Store.displayColor(hostIt.m) : '#5b6472', opacity: Math.max(...s.items.map(it => it.opacity)) });
     const sig = [ids.join(','), g.color, g.name, showLabels, g.opacity.toFixed(2)].join('|');
     if (fresh) {
@@ -524,7 +529,8 @@ window.MapView = (() => {
       : `<div class="pin-dot${inside}" style="background:${UI.esc(color)}">${UI.esc(icon)}</div>`;
     const ring = opts.inside ? `<div class="pin-ring" style="border-color:${UI.esc(color)}"></div>` : '';
     const [dx, dy] = opts.fan || [0, 0];
-    const badge = UI.gradeBadgeHTML(opts.confidence, opts.reason);
+    const badge = UI.gradeBadgeHTML(opts.confidence, opts.reason)
+      + (opts.unsure ? '<span class="grade-badge pin-unsure" title="One of two places at the same time: see the conflicts button in the top bar">?</span>' : ''); // 20.3
     // the fan offset is applied once, by the anchor below (it used to be applied here as well, which put every
     // fanned pin twice as far out as the layout had allowed for, and its bubble a step away from it)
     const html = `<div class="pin-wrap" style="opacity:${opts.opacity.toFixed(2)}">${ring}${dot}${badge}${label}</div>`;
@@ -584,8 +590,8 @@ window.MapView = (() => {
       let ll;
       if (geo.lat != null) ll = [+geo.lat, +geo.lng];
       else { const c = geo.coords.reduce((a, p) => [a[0] + +p[0], a[1] + +p[1]], [0, 0]); ll = [c[0] / geo.coords.length, c[1] / geo.coords.length]; }
-      const opts = { opacity, inside: geo.inside || null, fan: fanOffset(fan, step), confidence: mv.confidence || '', reason: mv.reason || '' };
-      const sig = `${color}|${icon}|${Store.nameAt(m, ignoreTime ? null : t)}|${showLabels}|${Photos.thumb(m.photoId) || ''}|${opacity.toFixed(2)}|${opts.inside || ''}|${opts.fan.join(',')}|${opts.confidence}|${opts.reason}`;
+      const opts = { opacity, inside: geo.inside || null, fan: fanOffset(fan, step), confidence: mv.confidence || '', reason: mv.reason || '', unsure: !!mv.unsure };
+      const sig = `${color}|${icon}|${Store.nameAt(m, ignoreTime ? null : t)}|${showLabels}|${Photos.thumb(m.photoId) || ''}|${opacity.toFixed(2)}|${opts.inside || ''}|${opts.fan.join(',')}|${opts.confidence}|${opts.reason}|${opts.unsure}`;
       if (!rec) {
         const layer = L.marker(ll, { icon: pinIcon(m, color, icon, opts), riseOnHover: true });
         bindPopup(layer, m.id); layer.addTo(map);

@@ -321,14 +321,23 @@ window.Facts = (() => {
   // ties that overlap count as one spell), cut to the group's own Begins and Ends when it has them.
   // Each place of the group that falls inside a spell is copied onto the member (id "<moveId>~in~<groupId>~<n>",
   // `viaGroup` = the group, `srcFact` = the fact it comes from, `sharedFrom` = the marker that fact is on). The
-  // copies are never stored. How a member's own places and the group's are weighed:
-  //  * the map's one rule stays: a place lasts until its own Until, else until the next dated place. The copies
-  //    stand in the member's list like any other place, so the newest place wins, own or the group's;
-  //  * an own place with an Until holds for its whole span: no copy begins inside it, and at its Until the member
-  //    is given the place the group then has;
-  //  * an own dated place during a journey of the group = left the party (as for a named traveller): nothing of
-  //    that journey from that day on;
-  //  * on the same day, or with no date on either, the own place wins (the copy is dropped);
+  // copies are never stored. How a member's own places and the group's are weighed (20.3, his answer of 24 Dec 2026):
+  //  * a split: a dated place of the member's own, somewhere other than where the group is that day, takes the
+  //    member away from the group until he says otherwise: that place's Until (a copy of the group's place of
+  //    that day follows it), or the From of a membership tie dated after it. No copy is made in between;
+  //  * not a split: an own place with no date (it hands over to the group's first dated place, as any place
+  //    does); an own place that is the group's place of that day; an own place from a fact that places the group
+  //    too (both travel on one journey). But when the group's part of such a journey goes on after the member's
+  //    has stopped ("leaves at"), the member is split from the group's first place they are not at;
+  //  * a conflict: an own place and a copy begin on the same day (or neither has a date) at different places.
+  //    The confidence of the own place's fact is set against that of the membership tie (high, reasonable, not
+  //    graded, low, none). Own higher: a split. Tie higher: the own place is taken out of `moves` (`overruled`).
+  //    Equal: nothing is chosen. It goes into `d.placeConflicts`, the own place gets `track: 'own'` and the
+  //    copies made while it stands get `track: 'grp:<groupId>'`, all with `unsure: true`. Moves on different
+  //    tracks do not end one another (map.js `locationsAt`, ui.js `whereRows`), so the member is drawn at both;
+  //    a move with no track ends both. A group that is not a pin gives no conflict: the own place is taken;
+  //  * a journey's start place ("from the beginning") is not copied to a member whom a place of their own
+  //    puts somewhere before the journey sets out;
   //  * someone the group's fact itself places (a role ticked "they go there too", the pin the fact is on) gets no
   //    copy from that fact: the fact's own rules ("joins at", "leaves at", "part of") have already placed them;
   //  * at a spell's Until the copy ends (its `dateEnd`): the member drops off the group's pin and is not drawn
@@ -338,6 +347,7 @@ window.Facts = (() => {
   // places reach its members. Memberships that run in a circle (A in B, B in A) are all left out.
   const memberTie = t => !!t && (t.id === 'lt_member' || (t.name || '').trim().toLowerCase() === 'member of');
   function deriveMembers(d, links) {
+    d.placeConflicts = []; // a member at two places at the same time (20.3); derived, like d.links
     const types = new Set(d.linkTypes.filter(memberTie).map(t => t.id));
     if (!types.size) return;
     const byId = new Map(d.markers.map(m => [m.id, m]));
@@ -382,7 +392,25 @@ window.Facts = (() => {
       named.set(f.id, s);
       if (t && t.journey) isJourney.add(f.id);
     }
-    const jOf = c => c.journeyOf || (isJourney.has(c.srcFact) ? c.srcFact : null); // (a journey with no stops: the copy of its route is the fact's own place)
+
+    const RANK = { high: 4, reasonable: 3, '': 2, low: 1, none: 0 }; // confidence, with "not graded" in the middle
+    const rank = c => (RANK[c || ''] != null ? RANK[c || ''] : 2);
+    const pointOf = mv => { // a point to compare two places by: its own, or that of the pin it is at
+      if (mv.lat != null && mv.lat !== '' && mv.lng != null && mv.lng !== '') return [+mv.lat, +mv.lng];
+      const o = mv.atMarkerId && byId.get(mv.atMarkerId);
+      const q = o && o.kind === 'pin' && o.moves.find(x => !x.viaGroup && x.lat != null && x.lat !== '' && x.lng != null && x.lng !== '');
+      return q ? [+q.lat, +q.lng] : null;
+    };
+    const samePlace = (a, b) => {
+      if (a.atMarkerId && a.atMarkerId === b.atMarkerId) return true;
+      const ca = !!(a.coords && a.coords.length), cb = !!(b.coords && b.coords.length);
+      if (ca || cb) return ca && cb && JSON.stringify(a.coords) === JSON.stringify(b.coords);
+      const p = pointOf(a), q = pointOf(b);
+      return !!(p && q) && Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6;
+    };
+    const sameTrack = (a, b) => !a.track || !b.track || a.track === b.track;
+    const placeSaid = mv => { const o = mv.atMarkerId && byId.get(mv.atMarkerId); return o ? o.name : mv.coords && mv.coords.length ? 'on the way' + (mv.label ? ' (' + mv.label + ')' : '') : mv.label || `${(+mv.lat).toFixed(2)}, ${(+mv.lng).toFixed(2)}`; };
+    const factOf = mv => mv.srcFact || mv.journeyOf || mv.id;
 
     const copies = (M, G, ls, own) => {
       const lifeA = G.start && !G.startOpen ? pt(G.start, G.startMin, G.startMax, G.startKnown, G.startWhen) : null;
@@ -400,15 +428,24 @@ window.Facts = (() => {
         if (last && dayS(s.A) <= dayE(last.B)) { if (dayE(s.B) > dayE(last.B)) last.B = s.B; } else acc.push(s);
         return acc;
       }, []);
+      // every From of a membership says "with the group from here": it ends a split, also inside a longer spell
+      const joins = ls.map(l => pt(l.start, l.startMin, l.startMax, l.startKnown, l.startWhen)).filter(Boolean).sort((a, b) => a.day - b.day);
+      const gIds = new Set(G.moves.map(g => g.id)), ownIds = new Set(own.map(o => o.id));
+      const mine = own.filter(o => !gIds.has(o.id) && !o.overruled); // not the places a shared fact gives to both
+      const mineDated = mine.filter(o => o.date && dayOf(o.date) != null).sort((a, b) => dayM(a) - dayM(b));
       // the group's stays: each place from its date to its own Until, else to the group's next dated place
       const segs = [];
       if (G.kind === 'pin') {
         const gm = G.moves.filter(hasPlace).sort((a, b) => cmp(dayM(a), dayM(b)));
         gm.forEach((g, i) => {
           if (g.ends || g.atMarkerId === M.id) return; // where the group ended is not a stay; the group at the member itself
-          const src = g.srcFact || g.journeyOf || g.id;
+          const src = factOf(g);
           if (named.has(src) && named.get(src).has(M.id)) return;
-          const e = endOf(g), nx = e ? null : gm.slice(i + 1).find(x => x.date && dayOf(x.date) != null);
+          if (g.journeyStart) { // the start of a journey is for someone nothing else places before it sets out
+            const from = Math.min(...gm.filter(x => x !== g && factOf(x) === src && x.date).map(dayM));
+            if (own.some(o => dayM(o) <= from)) return;
+          }
+          const e = endOf(g), nx = e ? null : gm.slice(i + 1).find(x => x.date && dayOf(x.date) != null && sameTrack(x, g));
           segs.push({ g, src, s: startOf(g), e, en: e ? e.day : nx ? dayOf(nx.date) : POS });
         });
       } else if (ls.length) {
@@ -416,41 +453,74 @@ window.Facts = (() => {
         segs.push({ src: null, s: null, e: null, en: POS, g: { id: G.id, ends: false, dateEndKnown: true, dateKnown: true, when: '', whenEnd: '', date: '', dateMin: '', dateMax: '', dateEnd: '', dateEndMin: '', dateEndMax: '',
           lat: null, lng: null, coords: null, atMarkerId: G.id, label: G.name, note: '', sourceId: l.sourceId || null, page: l.page || '', factLabel: '', confidence: l.confidence || '', reason: l.reason || '' } });
       }
-      const blocks = own.map(o => ({ d: dayS(startOf(o)), e: endOf(o) })).filter(b => b.e && b.d <= b.e.day); // own places with an Until
-      let out = [], n = 0;
+      let pieces = []; // each stay of the group, cut to a spell: { sg, x, xP, y, yP, kind }
       for (const sp of spells) for (const sg of segs) {
         const x = Math.max(dayS(sg.s), dayS(sp.A)), xP = dayS(sg.s) >= dayS(sp.A) ? sg.s : sp.A;
         const inside = sg.en <= dayE(sp.B); // the stay ends before the spell does
         const y = inside ? sg.en : dayE(sp.B), kind = inside ? (sg.e ? 'own' : 'next') : 'spell', yP = inside ? sg.e : sp.B;
         if (x > y || (x === y && kind === 'next')) continue;
-        let pieces = [{ x, xP, y, yP, kind }];
-        for (const b of blocks) pieces = pieces.flatMap(p => {
-          if (b.e.day <= p.x || b.d >= p.y) return [p];
-          const r = [];
-          if (b.d > p.x) r.push({ x: p.x, xP: p.xP, y: b.d, yP: null, kind: 'away' });
-          if (b.e.day < p.y) r.push({ x: b.e.day, xP: b.e, y: p.y, yP: p.yP, kind: p.kind });
-          return r;
-        });
-        for (const p of pieces) out.push(Object.assign({}, sg.g, asStart(p.xP), asEnd(p.kind === 'own' || p.kind === 'spell' ? p.yP : null),
-          { id: `${sg.g.id}~in~${G.id}~${n++}`, viaGroup: G.id, srcFact: sg.src, sharedFrom: sg.g.sharedFrom || G.id }));
+        pieces.push({ sg, x, xP, y, yP, kind });
       }
-      const ownDated = own.map(o => ({ o, day: o.date ? dayOf(o.date) : null })).filter(x => x.day != null).sort((a, b) => a.day - b.day);
-      // an own dated place during a journey of the group: they left the party, nothing of that journey from then on
-      for (const F of new Set(out.map(jOf).filter(Boolean))) {
-        const days = out.filter(c => jOf(c) === F).map(dayM).filter(isFinite);
-        if (!days.length) continue;
-        const lo = Math.min(...days), hi = Math.max(...days);
-        const left = ownDated.find(x => x.day <= hi && (x.day === hi || x.day > lo));
-        if (left) out = out.filter(c => jOf(c) !== F || dayM(c) < left.day);
+      // the member's own places: which split them from the group, which are in conflict with it
+      const tieAt = day => ls.filter(l => { const a = l.start ? dayOf(l.start) : null, b = l.end ? Dates.toDays(l.end, true) : null; return (a == null || a <= day) && (b == null || day <= b); })
+        .sort((p, q) => rank(q.confidence) - rank(p.confidence))[0] || ls[0];
+      const blocks = []; // { d, e, eP, sP, conf }: no copy from d to e; conf = nothing chosen, the copies there are unsure
+      for (const o of mine) {
+        const od = dayM(o), eOwn = endOf(o);
+        const starts = pieces.filter(p => p.x === od && !p.drop && !samePlace(p.sg.g, o)); // the group says another place from the same day
+        let verdict = 'own';
+        if (starts.length && G.kind === 'pin') {
+          const tie = tieAt(od), a = rank(o.confidence), b = rank(tie.confidence);
+          verdict = a > b ? 'own' : b > a ? 'group' : 'both';
+          if (verdict === 'both') {
+            const g = starts[0].sg.g;
+            d.placeConflicts.push({ key: `place|${M.id}|${G.id}|${o.id}`, memberId: M.id, groupId: G.id, date: o.date || '', when: o.when || '',
+              own: { markerId: o.sharedFrom || M.id, factId: o.journeyOf || o.id, label: o.factLabel || '', place: placeSaid(o), sourceId: o.sourceId || null, page: o.page || '', confidence: o.confidence || '', reason: o.reason || '' },
+              grp: { markerId: g.sharedFrom || G.id, factId: starts[0].sg.src, label: g.factLabel || '', place: placeSaid(g) },
+              tie: { markerId: tie.ownerId, factId: tie.factId, sourceId: tie.sourceId || null, page: tie.page || '', confidence: tie.confidence || '', reason: tie.reason || '' } });
+            o.track = 'own'; o.unsure = true;
+          }
+        }
+        if (verdict === 'group') { o.overruled = G.id; continue; }
+        if (!isFinite(od) && !eOwn) { // no date and no Until: it hands over to the group's first dated place
+          for (const p of starts) { if (verdict === 'both') p.conf = true; else p.drop = true; }
+          continue;
+        }
+        if (!eOwn && !starts.length && segs.some(sg => dayS(sg.s) <= od && od < sg.en && samePlace(sg.g, o))) continue; // where the group is: together
+        const join = joins.find(j => j.day > od);
+        let e = eOwn ? eOwn.day : join ? join.day : POS, eP = eOwn || join || null;
+        if (verdict === 'both') { const o2 = mineDated.find(x => dayM(x) > od && dayM(x) < e); if (o2) { e = dayM(o2); eP = startOf(o2); } } // unsure only until their next own place
+        if (od <= e) blocks.push({ d: od, e, eP, sP: startOf(o), conf: verdict === 'both' });
       }
-      // a copy with an Until of its own (a leg of the way) stops when an own place begins inside it
-      for (const c of out) {
-        const e = endOf(c); if (!e) continue;
-        const cut = ownDated.find(x => x.day > dayM(c) && x.day < e.day);
-        if (cut) Object.assign(c, asEnd(startOf(cut.o)));
+      // a traveller on the group's own journey who is not there when the group goes on ("leaves at" a stop)
+      for (const F of new Set(own.filter(o => gIds.has(o.id)).map(o => o.journeyOf || o.id))) {
+        if (!isJourney.has(F)) continue;
+        const last = Math.max(...own.filter(o => (o.journeyOf || o.id) === F).map(dayM));
+        const on = G.moves.filter(g => (g.journeyOf || g.id) === F && !ownIds.has(g.id) && dayM(g) > last).map(dayM);
+        if (!on.length) continue;
+        const dd = Math.min(...on), join = joins.find(j => j.day > dd);
+        blocks.push({ d: dd, e: join ? join.day : POS, eP: join || null, sP: null, conf: false });
       }
-      const ownDays = new Set(own.map(dayM)); // same day, or no date on either: the own place wins
-      return out.filter(c => !ownDays.has(dayM(c)));
+      blocks.sort((a, b) => cmp(a.d, b.d));
+      for (const b of blocks) pieces = pieces.flatMap(p => {
+        if (p.drop || b.e <= p.x || b.d >= p.y) return [p];
+        const r = [];
+        if (b.d > p.x) r.push(Object.assign({}, p, { y: b.d, yP: null, kind: 'away' }));
+        if (b.conf) r.push(Object.assign({}, p, { conf: true }, b.d > p.x ? { x: b.d, xP: b.sP } : {}, b.e < p.y ? { y: b.e, yP: null, kind: 'away' } : {}));
+        if (b.e < p.y) r.push(Object.assign({}, p, { x: b.e, xP: b.eP, conf: false }));
+        return r;
+      });
+      const out = [];
+      let n = 0;
+      for (const p of pieces) {
+        if (p.drop) continue;
+        const c = Object.assign({}, p.sg.g, asStart(p.xP), asEnd(p.kind === 'own' || p.kind === 'spell' ? p.yP : null),
+          { id: `${p.sg.g.id}~in~${G.id}~${n++}`, viaGroup: G.id, srcFact: p.sg.src, sharedFrom: p.sg.g.sharedFrom || G.id });
+        if (p.conf) { c.track = 'grp:' + G.id; c.unsure = true; }
+        out.push(c);
+      }
+      // a copy that begins on the same day at the same place as a place of their own: the two agree, said once
+      return out.filter(c => !own.some(o => dayM(o) === dayM(c) && samePlace(o, c)));
     };
 
     const done = new Set();
@@ -461,6 +531,7 @@ window.Facts = (() => {
       if (!gs || !gs.size) return;
       const own = M.moves.filter(hasPlace), add = [];
       for (const [gid, ls] of gs) { const G = byId.get(gid); place(G); add.push(...copies(M, G, ls, own)); } // the group's own groups first
+      if (own.some(o => o.overruled)) M.moves = M.moves.filter(mv => !mv.overruled); // the membership is graded above it
       if (!add.length) return;
       M.moves.push(...add);
       M.moves.sort((a, b) => cmp(dayM(a), dayM(b)));

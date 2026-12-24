@@ -863,7 +863,7 @@ window.Store = (() => {
     refKey, parseRefKey, sameRef, factRef, slotOwner, refExists, slotValue, slotRange, isPinned, isUndetermined, derivedInfo, setPinned, setUndetermined, pinValue,
     slotLabel, slotShort, slotsOfMarker, stopsOf, stopName, factTitle, mentionsOf, relationsFor, relationsOfRef, addRelation, addRelations, updateRelation, deleteRelation, applySolved, applyWindows, slotTyped,
     addFactType, updateFactType, deleteFactType,
-    sortedMoves, hasLocation, positionAt, visibleAt, linkActiveAt, firstDay, timeRange,
+    sortedMoves, hasLocation, positionAt, visibleAt, linkActiveAt, firstDay, timeRange, placeConflicts: () => S.placeConflicts || [],
     addMarker, updateMarker, deleteMarker, resolveMove, centroid,
     addCategory, updateCategory, deleteCategory, addLinkType, updateLinkType, deleteLinkType,
     addSource, updateSource, deleteSource, setSetting,

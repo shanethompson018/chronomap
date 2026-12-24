@@ -228,6 +228,7 @@ window.UI = (() => {
       if (pos.date) where += ` <span class="muted">(${pos.when && (pos.dateKnown === false || (pos.dateMin && pos.dateMax && pos.dateMin !== pos.dateMax)) ? 'from ' + esc(pos.when) : 'since ' + esc(Dates.formatInput(pos.date))})</span>`;
       if (pos.journeyOf) { const o = pos.sharedFrom ? Store.marker(pos.sharedFrom) : null; where += ` <span class="muted">· ${pos.journeyEnd ? 'the end of' : pos.journeyStart ? 'the start of' : pos.journeyStop ? 'a stop in' : 'on the way in'} the ${esc(pos.factLabel)} fact${o ? ' on ' + esc(o.name) : ''}</span>`; }
       if (pos.viaGroup) { const g = Store.marker(pos.viaGroup); if (g) where += ` <span class="muted">· with ${esc(Store.displayName(g))}, as a member</span>`; } // 20.1: the place comes from the group
+      if (pos.unsure) where += ' <span class="muted">· ⚠ one of two places at this time</span>'; // 20.3
       rows.push([t == null ? 'Latest location' : 'Location', where, 0]);
     } else if (m.moves.length && t != null) {
       rows.push(['Location', '<span class="muted">not on the map at this time</span>', 0]);
@@ -320,7 +321,7 @@ window.UI = (() => {
       if (mv.date) { r.start = mv.date; r.startMin = mv.dateMin || ''; r.startMax = mv.dateMax || ''; r.startKnown = mv.dateKnown !== false; r.startSaid = mv.when || Dates.formatInput(mv.date); about = ranged(mv.dateMin, mv.dateMax); }
       else { r.fromStart = true; if (m.start) { r.start = m.start; r.startMin = m.startMin || ''; r.startMax = m.startMax || ''; r.startKnown = m.startKnown !== false; r.startSaid = m.startWhen || Dates.formatInput(m.start); about = ranged(m.startMin, m.startMax); } }
       // until: its own until date, else the next dated place, else the marker's end
-      const next = moves.slice(i + 1).find(x => x.date);
+      const next = moves.slice(i + 1).find(x => x.date && (!x.track || !mv.track || x.track === mv.track)); // (20.3: not the place it is in conflict with)
       if (mv.dateEnd) { r.endBy = 'own'; r.end = mv.dateEnd; r.endMin = mv.dateEndMin || ''; r.endMax = mv.dateEndMax || ''; r.endKnown = mv.dateEndKnown !== false; r.endSaid = mv.whenEnd || Dates.formatInput(mv.dateEnd); about = about || ranged(mv.dateEndMin, mv.dateEndMax); }
       else if (next) { r.endBy = 'next'; r.end = next.date; r.endMin = next.dateMin || ''; r.endMax = next.dateMax || ''; r.endKnown = next.dateKnown !== false; r.endSaid = next.when || Dates.formatInput(next.date); about = about || ranged(next.dateMin, next.dateMax); }
       else if (m.end) { r.endBy = 'life'; r.end = m.end; r.endMin = m.endMin || ''; r.endMax = m.endMax || ''; r.endKnown = m.endKnown !== false; r.endSaid = m.endWhen || Dates.formatInput(m.end); about = about || ranged(m.endMin, m.endMax); }
@@ -349,7 +350,7 @@ window.UI = (() => {
       const from = r.fromStart ? 'from the beginning' : 'from ' + esc(r.startSaid);
       const until = r.endBy === 'life' ? `until ${esc(low(m.endLabel || 'the end'))} (${esc(r.endSaid)})` : r.end ? 'until ' + esc(r.endSaid) : '';
       const len = r.len;
-      return `<li><strong>${place}</strong> · ${from}${until ? ' · ' + until : ''}${len ? ` · <strong>${esc(len)}</strong>` : ''}${src ? ` <span class="muted">· ${src}</span>` : ''}${now && now.id === mv.id ? ' <span class="muted">· here at the slider\'s date</span>' : ''}</li>`;
+      return `<li><strong>${place}</strong> · ${from}${until ? ' · ' + until : ''}${len ? ` · <strong>${esc(len)}</strong>` : ''}${src ? ` <span class="muted">· ${src}</span>` : ''}${mv.unsure ? ' <span class="muted">· ⚠ one of two places at this time: see ⚠ conflicts in the top bar</span>' : ''}${now && now.id === mv.id ? ' <span class="muted">· here at the slider\'s date</span>' : ''}</li>`;
     });
     return items;
   }

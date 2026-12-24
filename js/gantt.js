@@ -110,7 +110,7 @@ window.Gantt = (() => {
         const place = at ? Store.displayName(at) : mv.coords && mv.coords.length ? 'On the way' + (mv.label ? ` (${mv.label})` : '') : (mv.label || `${(+mv.lat).toFixed(2)}, ${(+mv.lng).toFixed(2)}`);
         if (r.ends) wr.push({ kind: 'w', key: `w|${m.id}|${i}`, label: place, sub: `${low(mv.factLabel || 'ended')} here${mv.when ? ' · ' + mv.when : ''}`, s: open(pt(mv.date, mv.dateMin, mv.dateMax), mv.dateKnown, mv.when) });
         else wr.push({ kind: 'w', key: `w|${m.id}|${i}`, label: place, span: true,
-          sub: [r.fromStart ? 'from the beginning' : 'from ' + r.startSaid, r.end ? 'until ' + r.endSaid : '', r.len, mv.viaGroup && Store.marker(mv.viaGroup) ? (at && at.id === mv.viaGroup ? 'as a member' : `with ${Store.displayName(Store.marker(mv.viaGroup))}, as a member`) : ''].filter(Boolean).join(' · '),
+          sub: [r.fromStart ? 'from the beginning' : 'from ' + r.startSaid, r.end ? 'until ' + r.endSaid : '', r.len, mv.viaGroup && Store.marker(mv.viaGroup) ? (at && at.id === mv.viaGroup ? 'as a member' : `with ${Store.displayName(Store.marker(mv.viaGroup))}, as a member`) : '', mv.unsure ? '⚠ one of two places at this time' : ''].filter(Boolean).join(' · '),
           s: open(pt(r.start, r.startMin, r.startMax), r.startKnown, r.startSaid), e: open(pt(r.end, r.endMin, r.endMax), r.endKnown, r.endSaid) });
       });
     }

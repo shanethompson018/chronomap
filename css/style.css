@@ -621,6 +621,8 @@ body.eink .pin-dot.pin-group { background: #fff !important; color: #000; border-
 .rel-grade { display: inline-block; font-size: calc(10px * var(--fs)); color: var(--muted); margin-left: 3px; vertical-align: middle; }
 .rel-grade.rel-high { color: #7ee2a8; } .rel-grade.rel-reliable { color: #a9d9b6; } .rel-grade.rel-questionable { color: #e0a21b; } .rel-grade.rel-unreliable { color: #e5484d; }
 .pin-wrap .grade-badge { position: absolute; top: -7px; right: -7px; opacity: 1 !important; }
+.pin-wrap .grade-badge.pin-unsure { right: auto; left: -7px; background: #5b6472; } /* one of two places at the same time (20.3) */
+body.eink .pin-wrap .grade-badge.pin-unsure { background: #000; }
 .pin-badge-only { background: none; border: none; }
 .tie-badge { background: none; border: none; }
 .tie-badge .grade-badge { position: relative; top: -8px; left: -8px; }

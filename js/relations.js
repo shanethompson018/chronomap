@@ -854,7 +854,10 @@ window.Relations = (() => {
     if (!c) return null;
     return { key: c.key, text: c.cause ? `This date is reckoned from ${Store.slotLabel(c.cause.ref)}, which is in conflict. Correct that one first.` : conflictText(c, c.window ? c.slots.find(x => Store.sameRef(x.ref, ref)) : null) };
   }
-  const markerConflicts = id => conflicts.filter(c => (c.window ? c.slots.some(x => x.ref.id === id) : c.ref.id === id)).length;
+  // 20.3: a member at two places at the same time (its own place and its group's). Found by Facts.derive, not by
+  // the solver: they are listed in the same panel and counted on the same button, and nothing here chooses.
+  const placeConflicts = () => Store.placeConflicts();
+  const markerConflicts = id => conflicts.filter(c => (c.window ? c.slots.some(x => x.ref.id === id) : c.ref.id === id)).length + placeConflicts().filter(c => c.memberId === id).length;
   // 24.4: what to do about it
   function todoText(c) {
     const tail = ' The lines above end where a date was typed or a tie was made: open the one that is wrong and correct it there. A date that says "reckoned" cannot be corrected in its own box.';
@@ -936,21 +939,42 @@ window.Relations = (() => {
       card.append(h('p', { class: 'hint' }, h('strong', {}, 'What to do. '), c.cause ? todoText(c) : 'Choose the value to keep with Use this (the time gap that gave the other value is kept but marked overruled), correct a time gap, or mark the date undeterminable.'));
       return card;
     };
+    // 20.3: one marker, two places from the same date: its own fact, and the place of the group it is a member of
+    const placeCard = c => {
+      const M = Store.marker(c.memberId), G = Store.marker(c.groupId);
+      if (!M || !G) return null;
+      const nm = id => { const o = Store.marker(id); return o ? Store.displayName(o) : '?'; };
+      const extra = x => h('span', { html: UI.gradeBadgeHTML(x.confidence, x.reason) + (x.sourceId ? ' ' + UI.citeHTML(x.sourceId, x.page) : '') });
+      const line = (text, x, src) => h('div', { class: 'rel-cand' }, h('div', { class: 'grow' }, text, src ? ' ' : null, src ? extra(src) : null),
+        h('button', { class: 'small', title: 'Open this marker at this fact', onclick: () => open({ id: x.markerId, slot: 'fact:' + x.factId }) }, 'Open'));
+      const card = h('div', { class: 'card conflict-card', 'data-ckey': c.key },
+        h('div', { class: 'conflict-say' }, `⚠ ${Store.displayName(M)} is at two places at the same time${c.date ? ' (from ' + (c.when || Dates.formatInput(c.date)) + ')' : ' (neither place has a date)'}: ${c.own.place}, and ${c.grp.place} with ${Store.displayName(G)}.`),
+        h('div', { class: 'conflict-side' }, 'Its own place'),
+        line(`${c.own.place}: the ${c.own.label || 'place'} fact on ${nm(c.own.markerId)}`, c.own, c.own),
+        h('div', { class: 'conflict-side' }, `With ${Store.displayName(G)}, as a member`),
+        line(`Member of ${Store.displayName(G)}: the membership fact on ${nm(c.tie.markerId)}`, c.tie, c.tie),
+        line(`${Store.displayName(G)} is at ${c.grp.place}${c.grp.label ? `: the ${c.grp.label} fact on ${nm(c.grp.markerId)}` : ''}`, c.grp, null));
+      card.append(h('p', { class: 'hint' }, h('strong', {}, 'What to do. '), `The app does not choose between them: ${Store.displayName(M)} is drawn at both places, each marked "?". When you have verified one, grade it: give its own place fact, or the membership fact, the higher confidence and that one is taken (not graded counts between Reasonable and Low). Or correct a date, or end the membership with an Until.`));
+      return card;
+    };
     function render() {
       body.innerHTML = '';
-      if (m) m.box.querySelector('.modal-head h2').textContent = `Date conflicts (${conflicts.length})`;
-      if (!conflicts.length) { body.append(h('p', { class: 'muted' }, 'No conflicts. Every related date agrees.')); return; }
+      const places = placeConflicts(), total = conflicts.length + places.length;
+      if (m) m.box.querySelector('.modal-head h2').textContent = `Conflicts (${total})`;
+      if (!total) { body.append(h('p', { class: 'muted' }, 'No conflicts. Every related date agrees.')); return; }
+      if (!conflicts.length) { places.forEach(c => { const card = placeCard(c); if (card) body.append(card); }); return; }
       const firsts = conflicts.filter(c => !c.cause), rest = conflicts.length - firsts.length;
       body.append(h('p', { class: 'hint' }, (rest ? `${conflicts.length} conflicts, ${firsts.length} to start with: the other${rest > 1 ? 's follow' : ' follows'} from ${firsts.length > 1 ? 'them' : 'it'} and should clear with ${firsts.length > 1 ? 'them' : 'it'}. ` : '')
         + 'Each entry says which two things disagree, then where each of them comes from, step by step, back to what was entered. Open takes you to that date in its marker. Nothing is changed for you.'));
       const done = new Set(), put = c => { if (done.has(c.key)) return; done.add(c.key); body.append(c.window ? winCard(c) : chainCard(c)); conflicts.filter(d => d.cause && d.cause.key === c.key).forEach(put); };
       firsts.forEach(put); conflicts.forEach(put);
+      places.forEach(c => { const card = placeCard(c); if (card) body.append(card); });
       const at = focusKey && [...body.querySelectorAll('.conflict-card')].find(el => el.dataset.ckey === focusKey);
       if (at) { at.classList.add('focus'); at.scrollIntoView({ block: 'start' }); }
       focusKey = null;
     }
     document.addEventListener('chrono-conflicts', render);
-    m = UI.modal({ title: `Date conflicts (${conflicts.length})`, body, width: '820px', onClose: () => document.removeEventListener('chrono-conflicts', render) });
+    m = UI.modal({ title: `Conflicts (${conflicts.length + placeConflicts().length})`, body, width: '820px', onClose: () => document.removeEventListener('chrono-conflicts', render) });
     render();
   }
   // Keep one candidate: anchor the slot at that value and overrule the last time gap on every other route.
@@ -968,5 +992,5 @@ window.Relations = (() => {
     solve();
   }
 
-  return { init, solve, pick, convert, showConflicts, slotState, windowOf, governText, roleLimits: roleRels, roleText, ruleText, badgesHTML, describeDerived, describeRelation, agree, conflictNote, markerConflicts, conflicts: () => conflicts, undetermined: () => undetermined };
+  return { init, solve, pick, convert, showConflicts, slotState, windowOf, governText, roleLimits: roleRels, roleText, ruleText, badgesHTML, describeDerived, describeRelation, agree, conflictNote, markerConflicts, conflicts: () => conflicts.concat(placeConflicts()), undetermined: () => undetermined };
 })();
