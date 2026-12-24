@@ -7,8 +7,9 @@ cross items off as they land. We go through it one item at a time.
 
 - **Section 31:** repairs from the review of 24 Dec 2026 (the report: `docs/review-2026-12-24.md`). **31.1
   (the marker you are editing follows a sync) built 24 Dec 2026** (version 14:44); not checked on the Boox. Both devices must
-  have opened the new version for it to hold. The rest of the report waits for him; its own order is at the
-  top of the report, and questions D1 to D7 need his answers.
+  have opened the new version for it to hold. **31.2 (a limit that contradicts itself in a circle) built 24 Dec
+  2026** (version 17:57); not checked on the Boox. The rest of the report waits for him; its own order is at the top
+  of the report, and questions D1 to D7 need his answers.
 - **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
   error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
   the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are built
@@ -2228,3 +2229,125 @@ repair should be the facts lost when he saves after a sync, he said: "Yes, start
   cases a typed date, the source of a field or the date of a stop was dropped without a word.
 
   Not checked on the Boox, with real Google sign-in, or with his own data.
+
+- [x] **31.2 A limit that contradicts itself in a circle** (A1 in the report). Built 24 Dec 2026, version
+  2026-12-24 17:57 (his words: "Yes, release it").
+
+  **What is wrong.** "Born is not before 5 years after Died", chosen by mistake for "before", says together
+  with the lifetime rule (Died is not before Born) that Born is 5 years after itself. The app followed such a
+  circle round and round until a very large number of rounds was up, on every save, at every opening and at
+  every key pressed in the tie dialog. Measured on the test copy with 145 `T-` markers of up to six facts: one
+  save went from 23 thousandths of a second to 14 seconds. The impossible dates also climbed down the family
+  line: 18 conflicts for ten generations ("T-Gen 2 · Born … cannot be before 41885"), none of which named the
+  wrong limit.
+
+  **31.2 as planned** (told to him before building):
+  * **The circle is found first**, before any window is worked out: limits that lead back to the date they
+    began from and have added time on the way. That is wrong whatever the dates are, so it is reported even
+    when none of the dates is known yet.
+  * **One circle is one conflict**, and it names the limits and time gaps in it. On screen:
+
+        ⚠ T-Adam · Born would have to be 5 years after itself. These limits go round in a circle and
+          cannot all be true, whatever the dates are.
+          The limits in the circle
+          T-Adam · Born: not before 5 years after T-Adam · Died             [Edit tie] [Overrule] [Open]
+          T-Adam · Died: not before T-Adam · Born (the lifetime rule)       [Open]
+          What to do. One of these is wrong. …
+
+    The same sentence stands under the date boxes of the dates in the circle, with "Show".
+  * **Nothing else moves.** Until one of them is corrected, his own limits in that circle are left out of the
+    reckoning, all of them alike (the app does not choose which one is wrong). Every other date is worked out
+    as if they were not there. Nothing he typed or tied is changed. This is P6's loop report, except that the
+    rest is still scheduled.
+  * **The tie dialog says it before he saves**, on the Result line: "not possible: T-Adam · Born would have to
+    be 5 years after itself, because …".
+  * **Everything else gives the same answers as before**, ordinary conflicts included. To be shown by running
+    the old and the new solver side by side on many random sets.
+
+  **31.2 as built:** as planned, and:
+  * **How a circle is found.** Each limit is counted for the fewest days it can add. What still adds time when it
+    comes back to where it began cannot be true, whatever the dates are. No date is looked at, so it is quick:
+    working out a family line of 300 generations takes 7 thousandths of a second in all.
+  * **A near miss is not called a circle.** "5 months after" and "at most 150 days after" can both be true, in
+    some parts of the year, because months differ in length. The app looks for such a place, as it did before.
+    Only a pair that never fits is reported ("1 month after" with "at most 27 days after").
+  * **No more lines than needed.** Of the limits that lead round, only those that contradict each other are named,
+    and only those are left out.
+  * **A wrong date rule on a fact type** (Library → Fact types) goes round at every father and child it touches.
+    That is one conflict: the first pair is shown and the others are counted and named under it.
+  * **Two rows that contradict each other** ("Earliest, 45 years after", "Latest, 35 years after" the same date)
+    are told on the Result line too: "would have to be 10 years after itself: these rows contradict each other".
+  * **What to do** stands under the conflict, and fits what is in it: Edit tie or Overrule for a tie of his, the
+    Fact type button for a date rule, and for a rule the app keeps the fact behind it, or the tick that lets a
+    kind of fact off (for example a burial, which need not fall within the lifetime).
+  * **A tie that is left out says so:** under the date in the editor ("1 tie on this date left out for now: it goes
+    round in a circle (see ⚠ Conflicts)"), and in the marker editor's Time gaps list and Library → Time gaps, where
+    it says "left out: in a circle" in place of "active".
+  * **A circle among dates of which none is known** is reported as well. The old version said nothing about it,
+    but it did go round, and so could give such dates an impossible place in the order of the map and the lists.
+  * **The app's own choice of a Begins or an Ends gives way to his limits.** Where several facts can begin or end a
+    marker (a city destroyed twice, one of the two without a date; Born and Adopted), the app takes one of them for
+    the first or the last. When his limits lead round in a circle only because of that choice, the choice is dropped
+    and nothing is reported. Example: Adopted 1776, Written unknown, "Written: not after 1 year before Adopted". The
+    version before called that a conflict; now Written is simply "before 1775".
+  * **A circle stays in the list until it is put right.** Leaving a limit out can move a date, and with it the choice of
+    a Begins or an Ends. The circle is looked for in a way that does not depend on that choice, or it would come and
+    go from one save to the next.
+
+  **What it does not do:**
+  * It does not say which line is wrong. All his own limits in the circle are left out until one is corrected,
+    the right ones too.
+  * Two circles that share a limit are reported one after the other: the second when the first is put right.
+  * The Result line goes by the dates as they are before he saves. A save that itself gives a date to one that had
+    none, or makes another fact the Begins or the Ends, can turn out differently (26 of 71,280 made-up rows).
+  * Months against days that only just fit, such as "at least 3 months after" with "at most 89 days after" (true only
+    in February): the app looks for such a place, but not for ever, and may then call it a circle. It took made-up
+    sets to find one. The old version gave up there too.
+  * An ordinary conflict can still rest on the app's own choice of a Begins or an Ends, as in the version before. A
+    letter with Adopted 1776, Written unknown and "Written: not after its author's Died (1770)": the app takes Adopted
+    for the Begins and says that Written has no room, because it "cannot be before 1776 (the lifetime rule)". Found on
+    the way; not in the report, and left for him to decide.
+  * Any other conflict of limits still stops the ordering of dates that are not known, for the whole app (A6 in
+    the report). A circle no longer does.
+
+  **Tested** with `T-` records on the test copy, and with random sets on a page of its own, away from the data:
+  * **Speed**, in thousandths of a second (the two columns were measured at different times of the day, so a few more
+    or less mean nothing):
+
+        145 markers, ten generations                before       now
+        a save, without the wrong limit                 23        15
+        a save, with it                             14,373        16
+        adding the wrong limit                      14,460        17
+        a key pressed in the tie dialog, with it         -         5
+        conflicts listed                                18         1
+
+    The report's own case (one marker, Born 1700, Died empty) with 120 others: a save takes 15 to 16 with the limit
+    and 13 to 14 without it. A wrong date rule on a fact type makes a circle at every father: with 119 fathers the
+    dates took 1,800 to work out and now take about 10, with 299 fathers about 40. Long family lines without any
+    mistake are worked out about seven times faster than before.
+  * **The old and the new solver side by side** on 274,800 random sets: people with parents, lifetimes, places,
+    journeys with stops, family lines, date rules, several facts that begin or end a marker; dates by year, month and
+    day, BC too, ranges, anchors, unknown dates; time gaps and limits, right and wrong ones. Each set was opened and
+    saved once.
+    - In 219,465 of them the old solver had come to an answer and there was no circle: every date, window, conflict
+      and word was the same (99,640 of these had ordinary conflicts).
+    - In 55,332 the new answer was exactly what the old solver gives, allowed to run on without limit, when only the
+      limits named in the circle, and the app's own choices that gave way, are taken away.
+    - In the last 3 the softer warnings about the most likely dates were missing. The old version did not give them
+      there either. All three hold "at least 48 months after" with "at most 1,460 days after", which are true
+      together only across a year like 1900.
+  * **Saved again and again:** 34,000 sets with several facts that begin or end a marker, each saved seven times more.
+    No circle came or went.
+  * **Every circle reported in those runs was checked separately,** with a calculation of its own: it is a real
+    contradiction, no limit in it is superfluous, and none was missed.
+  * **The Result line of the tie dialog** on 651,486 made-up sets of rows: the same words as before wherever there
+    is no circle.
+  * The panel with all its buttons, Show, the captions, Library → Time gaps, a marker of the circle deleted with
+    the panel open, and every tab, on the PC; the panel, the captions, the editor and every tab also at 930 x 1240
+    with E-ink. No errors.
+
+  **An independent reading of the code** found five points, all repaired before the final runs above: a correct limit
+  was called impossible because of the app's own choice of an Ends; the sentence under a date could name another
+  marker; a row "The date" that closes a circle was told only after saving; and two wordings were unclear.
+
+  Not checked on the Boox or with his own data.

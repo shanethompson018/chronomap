@@ -635,6 +635,13 @@ says it in one sentence ("… is too early. It is …, and it cannot be before �
 be before or after that date and where its own date comes from, each step with an **Open** button.
 Correct the date where it was typed, or press **Edit tie** or **Overrule** on the tie that does not hold.
 
+**A circle.** Limits can also lead back to where they began. "Born is not before 5 years after Died", chosen by
+mistake for "before", says together with the lifetime rule that Born is 5 years after itself. The app finds that
+at once and lists it as one conflict that names every limit in the circle, with **Edit tie** and **Overrule** on
+yours. Until you correct one of them, your own limits in that circle are left out of the reckoning (they stay on
+record, marked "left out: in a circle") and every other date is worked out without them. The tie dialog says so
+before you save: its Result line reads "not possible: …".
+
 **Earlier workarounds.** A time gap of nothing ("0 years after") says the two dates are the same. If it
 was meant as "some time after", Library → Time gaps offers *make it "not before"* and *make it "not
 after"* on that row. The date it had placed is cleared and the limit takes over.

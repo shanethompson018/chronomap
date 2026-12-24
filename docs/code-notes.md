@@ -211,24 +211,82 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - Stage 2: `solveWindows()`, a forward and backward pass over limit ties ('min' = not before, 'max' = not
   after). Every tie is used both ways. A fact with an until date has an implicit limit of its own (until is not
   before from, ids `own|…`). Windows are written only for dates a real tie touches.
+  * `limitsOf(given, on)` collects the limits of one run (`{ given, auto, rels, also }`; `on` says which count, `also`
+    are for the search for circles only), `windows(rels, likely)` does the passes and returns `{ W, rings }`. There is
+    no limit on the number of rounds: circles are taken out first (next item). A limit neither of whose dates has moved
+    since it was last looked at is skipped (`turns`, `seen`); the answer is the same, and big sets run several times
+    faster.
+  * Each end remembers what set it: `eBy` / `lBy` = `{ rel, back, r, src }` (`src` = the node it was read from).
+    They point at each other in a ring: never `JSON.stringify` a node or a `by`.
+- Circles (31.2). A limit says "head is not before tail plus a length". A way round that comes back to where it
+  began and has added time contradicts itself whatever the dates are, and always holds at least one limit of his
+  (`isMine`: a tie, a time gap, a role's date rule), because the app's own limits have no length.
+  * `reckon(given)` is the way in, for `solveWindows` and for `preview` in the tie dialog. It collects the limits,
+    has `sureRings` take out every circle that is certain, puts his ties in them into `left`, collects the limits
+    afresh without those (the app's own hang on what is tied) and then runs `windows()`; a near miss met there goes
+    the same way. It returns what `limitsOf` gives for the limits that count, plus `{ W, circles, left, guessed }`.
+    The answer is exactly what the old solver gives on the same data without `left`.
+  * `left` holds one name for each tie: `tieId(id)` (a time gap makes two limits and is one tie), for a date rule its
+    `tie` (one tie, whichever fact begins or ends the marker in the role), and the picks that were dropped (next).
+  * **The app's own picks.** Where several facts can begin (end) a marker, `spans()` takes the earliest (latest) dated
+    one. `pick` names that choice, `sure` says that by what was typed no other fact can turn out to be it, `all` lists
+    every fact of that kind. A limit that rests on a pick that is not sure carries `guess: [names]` and counts as long
+    as one of them stands. In a circle with limits of his it is the pick that was wrong: the pick goes into `left`,
+    every limit that rests on it falls away, nothing is reported, and `guessed` makes `solve()` look once more when
+    that has moved a place. Circles that rest on no pick (`certain`) are taken out before any other is looked for, or
+    a pick would hide a mistake of his.
+  * **`also`**, limits for the search only, never for the windows: a parent does not begin after *any* fact that begins
+    the child, picked or not, and a date rule "not after the Begins" / "not before the Ends" holds for every such
+    fact. Without them a circle came and went from one save to the next, because leaving his limit out moves the
+    other fact and with it the pick. **One save does not show this kind of fault: save the same data several times.**
+  * `sureRings(rels, found)` finds the certain ones, looking at no date: every date starts at 0 and each limit adds
+    the fewest days it can. Any number of calendar months stays within 4.392 days of 30.436875 a month, forwards or
+    backwards, so the whole days of the average less 4 never say too much. In whole numbers, or rounding would make
+    circles out of nothing. **Do not look for circles by running real dates round**: a pair of months against days
+    that nearly fits hides the true circle at the moments one looks, and the wrong limits are blamed (tried).
+  * `found(rings)` is told of each batch and returns `on`, the test of which limits still count; the count goes on with
+    those from where it stands. That is sound because an end is only ever raised, so a ring in `eBy` has added time
+    whatever the numbers were to begin with. Do not start afresh for each circle: with a wrong date rule every father
+    makes one, each hiding the next (they come up one at a time), and 300 fathers took 0.8 s that way against 0.04 s.
+  * What that count cannot tell is a near miss, months against days of almost the same length. `windows()` meets
+    those: it looks for rings after 1, 2, 3, 5, 8, 12… rounds and `endless(ring)` follows each round by itself
+    to see whether it settles. After 5000 rounds any ring is taken, so it always ends. Two kinds it does not get
+    right, both only ever met in made-up sets, and the old version gave up on both: "3 months after" with "at most 89
+    days after" (true in February) tied into a chain of gaps in years, months and days, whose latest side never
+    settles, is called a circle; and "48 months after" with "at most 1460 days after" (true across a year like 1900)
+    makes the second, softer pass say nothing at all.
+  * `ringsIn(W, side)` reads the rings off `eBy` / `lBy`. `smallest(own, ring, on)` tells a circle with as few of his
+    limits as still contradict each other, joined by the shortest ways along the app's own (`own` = those by the
+    date they start from, `ownWays`, made once for a run; `on` = which of them still count).
+  * The entry in `conflicts`: `{ key: 'circle:…', window: true, loop: true, soft: false, ring, rels, slots: [{ ref }],
+    more }` (`circleEntries`). It begins at the limit he changed last. Circles made only by the same date rules of a
+    fact type (one at every father and child) are one entry, the others in `more`. Its slots have **no E or L**:
+    whatever walks `conflicts` must leave `c.loop` out before reading those (`linkCauses`, `conflictText`, `winCard` do).
+  * `windowOf(ref).left` = his ties at that date that are left out (the editor's caption); `Relations.isLeftOut(id)`
+    for the lists of ties. `limitLine(r)` is one limit in full, `roundText(ring)` "would have to be 5 years after itself".
 - Conflicts: `Relations.conflicts()`; a closed window is `{ window: true, rels, slots }`, reported once on the
   nodes where two limits meet head-on (and, when there are any, only on nodes neither of whose ends was reached
-  by working backwards: `meet`).
+  by working backwards: `meet`). A circle is the entry above; circles come first.
 - Limits the app keeps by itself (`seqRels`, ids `seq|<markerId>|<slot>|<next slot>`): a journey with stops is a
-  chain From ≤ Arrived ≤ Left ≤ … ≤ Until. They are added inside `windows()` on every run, their dates count as
+  chain From ≤ Arrived ≤ Left ≤ … ≤ Until. They are added inside `limitsOf` on every run, their dates count as
   `tied` (so windows are written for them), `windowOf().auto` says an end is set by one, `governText` and the
   conflicts panel word them ("the order of the journey") and offer no Overrule. `isAuto(id)` is the test.
   A journey that is part of another, or has a part, gets its From ≤ Until link here even with no stops.
 - `partRels` (19.3) turns `Facts.partLinks` into limits: "the same moment" is two limits, one each way (ids
   `part|same|<m1>|<slot1>|<m2>|<slot2>`), "inside" is one (`part|in|…`); always slot2 is not before slot1.
   Dates that disagree therefore close a window and show as an ordinary window conflict. `isPart(id)`.
-- `windowOf(ref)` → `{ E, L, eBy, lBy, conflict, minTies, maxTies }`; `governText(by)`; `limitText`.
+- `windowOf(ref)` → `{ E, L, eBy, lBy, conflict, minTies, maxTies, left }`; `governText(by)`; `limitText`.
 - The tie dialog: `Relations.pick(thisRef, { part, onDone })`, rows of `{ part, where: 'on'|'after'|'before',
   y, m, d, markerId, slotKey, verse, approx, lo, hi }` with one shared source, a "Reads as" line per row and a
-  result preview. `convert(relId, part)` turns a zero gap into a limit (Library → Time gaps).
+  result preview. `convert(relId, part)` turns a zero gap into a limit (Library → Time gaps). The preview works on
+  his limits plus the Earliest / Latest rows; a row that closes a circle reads "not possible: …" (31.2). A "The date"
+  row counts there as its two limits (`gapLimits(rel)`, as in 28.5) while neither of its dates is known. The preview
+  goes by the dates as they stand: what the save itself changes (a date that had none, which fact is the Begins or the
+  Ends) it does not foresee.
 - Automatic checks (22.1 to 22.3). `ownRels` now also covers every from/until fact with something typed at both
   ends (22.1). `lifeRels(given)` builds `life|<m1>|<slot1>|<m2>|<slot2>` and `kin|…` limits (slot2 not before
-  slot1) on every run: a marker's span is its earliest dated `begins` fact and latest dated `ends` fact; own
+  slot1) on every run: a marker's span is its earliest dated `begins` fact and latest dated `ends` fact (`spans()`;
+  what happens when that choice is wrong: "The app's own picks" under Circles); own
   facts inside it (not `t.outside`, which defaults to true only for `ft_named`); participants overlap it (the
   "not after their Ends" half is skipped for `begins` facts); `kin` from `Store.links()` named "Parent of".
   The Until of a from/until fact is used only when it has something typed or a real tie; otherwise the From.
@@ -254,8 +312,9 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   `out` as `at` and `Store.applyWindows` writes it as `calcAt` / `calcEndAt` (in `CALC_KEYS` and the editor's
   `CALC`); `Facts.when` reads it before the middle. A date with no earliest (`floor(k)` false: only "before …") moves
   nothing and is brought down to what must follow it by a second pass (28.4); without that, one birth with only
-  a latest put every journey of that person on the day of the latest. Skipped when a window has closed or the limits loop.
-- Date rules on a role (27.1). `roleRels()` builds, on every run, one limit for each rule of a role, each fact
+  a latest put every journey of that person on the day of the latest. Skipped when a window has closed (a circle does
+  not close one: its limits are left out).
+- Date rules on a role (27.1). `roleRels(also)` builds, on every run, one limit for each rule of a role, each fact
   of that type (not `noRules`) and each participant in that role: `from` = the participant's Begins or Ends
   (`spans()`, shared with `lifeRels`), `to` = the fact's From or Until, `part` and the signed length straight
   from the rule, so it works like a stored limit and needs no swapping of ends. Ids
@@ -274,7 +333,8 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   button (`DataTab.editFactType`). Exported: `Relations.roleLimits()` (each has `status: 'active'`,
   `rule: true`), `roleText`, `ruleText`. `autoLead` / `autoText` are not called from anywhere.
 - Second pass: `windows(rels, true)` makes `baseOf` take a known date at its most likely value. Nodes closed
-  there and not in the first pass become `{ window: true, soft: true }` entries (`shutEntries(shut, soft)`);
+  there and not in the first pass become `{ window: true, soft: true }` entries (`shutEntries(shut, soft)`),
+  unless that pass meets a near miss that never settles;
   the panel heads them "The most likely dates are out of order".
 - Editing a tie (21.1): `Relations.pick(null, { edit: relId })` opens the same dialog filled in. `rowOf(r)` is the
   reverse of `rowRelation`. The first row is the saved tie (`Store.updateRelation`, id and status kept); rows
