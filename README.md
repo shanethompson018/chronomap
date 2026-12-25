@@ -37,6 +37,12 @@ open copies of the app show a "Reload" notice.
   move to another computer, or share a dataset. **Import JSON** brings it back. An import counts as a
   change made now: with sync on, everything the file holds also replaces the same items on your other
   devices at the next sync, even where they were changed after the file was made.
+* **Room.** On each device there is room for about 4,600 KB of data; images are kept elsewhere and do not count. Only
+  what you entered is stored; what the app can work out from it, it works out again when it opens. Library → Backup says
+  how much room your data takes. From 80% on, a line above the tabs says so too. When it is full you can go on working:
+  instead of "Saved" the app says "Kept in the spare store", a second place on the same device from which your changes
+  are put back when the app opens. *What can I do?* in that line shows which markers take the most room and how to make
+  some. Only when that place is full too does it say NOT SAVED: then press *Export*, and do not close the window.
 * It opens with a sample dataset (the American founding era). Replace it any time with
   **Data → Clear everything** or **Load sample data**.
 
@@ -704,6 +710,7 @@ js/dates.js       flexible date parsing (BC dates, year/month precision)
 js/isbn.js        ISBN lookup (Open Library, then Google Books)
 js/facts.js       fact types, derivation of spans/locations/ties, conversion of old data
 js/store.js       data model, saving, import/export
+js/room.js        the line above the tabs when the storage is nearly full or full, and what to do about it
 js/sample.js      the sample dataset
 js/map.js         Map tab (markers, time slider, pick/draw and edit modes)
 js/overlay.js     picture overlay: georeferencing, fill and trace tools

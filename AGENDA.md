@@ -9,8 +9,10 @@ cross items off as they land. We go through it one item at a time.
   (the marker you are editing follows a sync) built 24 Dec 2026** (version 14:44); not checked on the Boox. Both devices must
   have opened the new version for it to hold. **31.2 (a limit that contradicts itself in a circle) built 24 Dec
   2026** (version 17:57); not checked on the Boox. **31.3 and 31.4** (a false conflict where two facts can begin a
-  marker, and three small faults) are on the list and not planned yet; none of them can lose data. The rest of the
-  report waits for him; its own order is at the top of the report, and questions D1 to D7 need his answers.
+  marker, and three small faults) are on the list and not planned yet; none of them can lose data. **31.5 (the
+  storage fills up too fast, and "Saved" is said when it is full) built 24 Dec 2026** (version 21:24); not checked on
+  the Boox. The rest of the report waits for him; its own order is at the top of the report, and questions D1 to D7
+  need his answers.
 - **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
   error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
   the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are built
@@ -2377,3 +2379,144 @@ repair should be the facts lost when he saves after a sync, he said: "Yes, start
     is simply met. The same with "earliest". (The lines under a date's boxes, in `js/editor.js`.)
   * **"within between 1700 and 1714"** on the Result line of the tie dialog has a word too many. (`preview` in
     `js/relations.js`.)
+
+- [x] **31.5 The storage fills up too fast, and "Saved" is said when it is full** (C2 in the report). Built 24 Dec
+  2026, version 21:24 (he answered "continue" to building it, in a session of its own, and "Release it" when it was done).
+
+  **What is wrong.** Two things:
+  * **Far more is stored than he entered.** A browser gives the app about 5 million characters on each device. On
+    every change the app writes there everything it knows, and most of that is what it can work out again when it
+    opens: where every marker is and when (the route of a journey once more for every traveller), the lines other
+    markers cause, the ties, the Begins and Ends. Every empty box is written out too. The report's example, nine
+    journeys with 200-point routes, holds about 150,000 characters of real data and took 2.2 million.
+  * **When it does not fit, the app says "Could not save: ... exceeded the quota" and then "Saved".** What was saved
+    before stays; the new change is only on the screen and is gone when the app is closed. The unsaved edit that the
+    app keeps for him (11.2) is dropped without a word in that case.
+
+  **31.5 as planned** (told to him before building):
+  * **What the app works out itself is no longer stored, and neither are empty boxes.** Not on the device, not in
+    Drive, not in an exported file. It is worked out when the app opens, as it already was. What he typed or drew
+    stays to the letter; a drawn line keeps every corner as it is.
+  * **Data from the version before opens as it is,** and a device that still runs that version can read what this one
+    writes, in Drive and in a file.
+  * **"Saved" is said only when it is true.** The same for "Tie saved", "View saved", "Imported ..." and the like.
+  * **A change that does not fit is not lost.** It goes into a spare store on the same device (the kind of storage the
+    pictures are in, which has room for far more), and is put back when the app is opened again. Export and sync
+    take it along. As soon as there is room, everything goes back to the usual place by itself.
+  * **A little room is kept free** for the edit he is typing and the sign-in, so that these still fit when the data
+    has reached its limit.
+  * **What he sees:**
+    - From 80% full, one line above the tabs: "The app's storage on this device is 83% full. Everything is saved."
+      with "What can I do?". He can put it away; it comes back at 90%.
+    - Full: a bar that stays, on the tablet also above the editor: "The app's storage on this device is full. Your last
+      changes are kept in a spare store on this device, so nothing is lost." with Export and "What can I do?".
+    - If even the spare store does not take it: "NOT SAVED. There is no room left on this device. Your last changes
+      are only in this window: do not close it." with Export. The app then asks before the window is closed, and a new
+      version of the app does not reload it by itself.
+    - "What can I do?" and Library → Backup say how much room is used and which markers take the most.
+    - When there is room again the bar goes, and the app says that everything is saved.
+  * **Every other place where the app writes to the storage is gone through:** it copes, or it is listed.
+  * **Not in this item:** C3 (the sample data taking the place of his when his cannot be read) comes next, by itself.
+  **31.5 as built:** as planned, and:
+  * **Every opening looks into the spare store first**, because the data in the usual place may be the older one. It
+    takes a few thousandths of a second. As a rule the spare store, when it holds anything, simply holds the newer
+    data. If something was saved in the usual place in between (a second window, or the version before this one), the
+    two are joined the way a sync joins two devices.
+  * **If the spare store does not answer at an opening**, a bar says "Your last changes are not on the screen. ...
+    Open the app again before you change anything", with a button for it. Nothing in the spare store is touched then, no
+    picture is deleted, and the unsaved edit waits too. If what he changes all the same does not fit either, the bar says
+    both and one advice: "NOT SAVED. ... Write down what you changed just now, open the app again, and enter it once
+    more."
+  * **If the spare store answers with an error** (a full disk, a busy tablet), the app asks it again every ten seconds. A
+    change that was NOT SAVED is saved by itself as soon as it works again, and the bar changes.
+  * **If the last change never arrived in the spare store** (the app was stopped on the way), the next opening says "Your
+    last changes may be missing. ... Please look at what you entered last."
+  * **When everything fits again, the spare store gets the same data as well and keeps it for a day.** Chrome puts the
+    usual storage on the disk only some time after a save, the spare store at once. Without that copy a crash in the
+    meantime would bring back data from long before.
+  * **The unsaved edit** (11.2) is no longer dropped without a word when it does not fit: the app says so once and asks
+    him to press Save soon. An edit that Save could store nowhere stays kept, and is in the editor again after a restart.
+  * **A new marker that Save could store nowhere, but that a sync had already sent to Drive,** comes back as an unsaved
+    new marker, and then once more with the sync. The editor now sees that the two are one: Save does not add it twice,
+    and Close does not delete it. After a crash the same could happen in the version before, where Close deleted such a
+    marker on every device.
+  * **The line from 80% on** ends with "So far everything fits." and not with "Everything is saved.": that would not be
+    true of an edit still being typed. For the same reason the app says "There is room again. Everything you saved is
+    kept as usual."
+  * **"What can I do?"** lists the ten markers that take the most room, with Open. While a border or a pin is being
+    placed on the map it says "Finish or cancel the step on the map first": the step would end in the other marker.
+  * **"Added 3 photos" and "Imported ..."** count only the pictures that were really stored, and a picture that does not
+    fit says "there is no room left on this device for this picture" (before: no reason at all, only "null").
+  * **Switching E-ink** waits for a save that is still on its way to the spare store, because it reloads the page.
+  * **Every other place that writes to the storage** was gone through. The sign-in, the problems log, the text size, the
+    fold of the side bar, the tabs' own choices and the place where he left off fit in the room that is kept free; if
+    one of them could not be written all the same, only that is forgotten. A picture that does not fit is told plainly.
+    Left as it was: the offline copy of the app itself (B1 and B2 in the report).
+
+  **What it does not do:**
+  * It does not make the browser's room bigger. It holds much more now; when it is really full, he still has to make
+    room, or work with the spare store for as long as he likes.
+  * Drawn lines are stored corner by corner, as he drew them. "What can I do?" says how to make one lighter.
+  * Two windows of the app open at the same time still overwrite each other (C6 in the report).
+  * After a crash or a power cut the last saves can be missing, as before: Chrome keeps them in memory first. Measured:
+    with 150 KB of data a save was on the disk after 50 seconds, with 1,500 KB not even after 7 minutes. Less data
+    helps here too. Closing the app or the window in the ordinary way loses nothing.
+  * **If 31.5 is ever taken back while the data does not fit:** first Library → Backup → Export JSON with "include
+    photos". The version before knows nothing of the spare store, shows the older data, and deletes the pictures added
+    since.
+
+  **Tested** with made-up `T-` records in a real Chrome (its storage filled to the last character), on the localhost
+  copy and on pages of their own, away from his data and from the live site:
+  * **Room and speed**, the same data before and after:
+
+        stored, in KB                                              before       now
+        the test copy (the sample data)                               105        30
+        144 people in twelve generations                              697       106
+        nine journeys: 200 corners, 3 stops, 8 travellers each      1,530        51
+        those people and journeys together                          2,221       151
+        a storage the version before had filled to the limit        5,073     1,395
+
+    The file in Drive and an exported file shrink the same way. A save of the people and journeys together took 17
+    thousandths of a second and now takes 11.
+  * **Data of the version before opens unchanged, and the other way round:** 72,000 made-up sets of data (about 290,000
+    markers and 860,000 facts, with every kind of box, empty and filled). Each was stored by the version before and
+    opened by this one, and the reverse: no difference, neither in what is entered nor in the dates, places and ties
+    that are worked out. Five of seven faults put in on purpose were noticed by the same check; the other two do no harm.
+    A storage that the version before had filled to the limit opened with all of its 379 markers.
+  * **Two devices, one with each version, over a pretend Drive:** 4,200 made-up stories with 45,000 syncs, in every
+    order of old and new. The outcome was the same as with two devices of the version before, and the Drive file was
+    written as often (13,735 times against 13,694).
+  * **The storage really full**, at PC size and at 930 × 1240 with E-ink: some 340 checks. Among them: Save, a new
+    marker, a time gap, a view, a picture, an import, a sync and a new release while it is full; the spare store full as
+    well; two windows; a slow, silent or failing spare store; closing, reloading and crashing at the worst moments;
+    making room.
+  * **Random runs:** 2,000 steps in a random order (edits, growing past the limit, making room, reloading, closing,
+    crashing, a spare store that refuses), 1,100 more in the marker editor (typing, Save, closing without saving), and
+    3,700 changes made by the version before and this one taking turns on the same storage. After every restart the
+    newest data that had been kept was there, and the unsaved edit in the editor. The first form of this item failed
+    here (a crash soon after making room brought back old data); the copy that is kept for a day came out of that.
+  * **19,700 made-up stories** with the app's own storing in a pretend browser whose spare store is slow, silent or
+    failing: no marker lost. In 2 of them a saved Network view was, after a crash together with a silent spare store.
+  * **An independent review before release** found eleven points (among them that same crash, an edit that Save could
+    store nowhere, two windows, a border landing in another marker, a few sentences that were not true). Ten are
+    repaired, each with a check of its own; the eleventh is the note above about taking 31.5 back. A second look, at
+    those repairs only, found seven more, all of them in rare states (the new marker in Drive, an error from the spare
+    store, an older unsaved edit offered after a crash, three texts). Six are repaired in the same way; the seventh is
+    the clock, below.
+  * No errors in the console.
+
+  Not checked on the Boox, with real Google sign-in, or with his own data.
+
+  **Noticed on the way, not repaired** (the same in the version before, except the last):
+  * **A border can land in the wrong marker:** Edit border at marker A, then the pencil at marker B in Library →
+    Markers, then Done on the map and Save: B now has A's border, and nothing was said. A few lines to repair.
+  * The saves that are missing after a crash (above). A copy of every save in the spare store would cure it.
+  * An import, or Load sample data, closes the marker being edited and drops an unsaved edit without asking.
+  * Importing a file that holds no fact types puts built-in fact types he changed back as they were. The app's own files
+    always hold them.
+  * In rare cases two devices keep rewriting the Drive file though nothing changes (19 of the 4,200 stories: a marker
+    deleted on one device that takes part in a fact on the other).
+  * If the clock of a device is set back, what he changes next can lose against an older change in a sync, because the
+    later time wins.
+  * For C3: if the spare store answers but its data makes no sense, the bar says "Open the app again" at every opening,
+    and that does not help then.

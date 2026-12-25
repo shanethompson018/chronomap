@@ -24,7 +24,45 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - Collections: markers, relations, sources, photos, categories, fact types, tie types, settings, tombstones
   (`deleted`). Data version 3; `Facts.migrateV2` converts older data.
 - A marker is `{ id, name, kind: 'pin'|'area'|'path', categoryId, sex, tellApart, facts: [...] , ... }`. `moves`,
-  `start`, `end`, `mirrors` and the links are filled by `Facts.derive`, not stored.
+  `start`, `end`, `mirrors` and the links are filled by `Facts.derive`, not stored (since 31.5; before that they were).
+- **What is stored (31.5).** In memory every record has all of its boxes. `leanDoc` leaves out of the stored text, the
+  sync document and the exported file what `Facts.WORKED_OUT` names, and every empty box (`''`, null, `[]`, `{}`; not
+  `false` or 0) of a marker, a fact, a stop and a time gap; `normalize` puts the boxes back. So **a missing box means
+  an empty box, for good**: an empty default in `normMarker`, `normFact`, `normStop` or `normRelation` can never become
+  something else, and a box whose absence must mean something else goes into the `keep` list of `lean`. Anything new
+  that `derive` writes on a marker goes into `WORKED_OUT`. Still stored, though the solver writes them: `calcMin` and
+  its kin, and a reckoned date itself (they take little room). The version before 31.5 reads this form without loss, and
+  this one reads the older form: checked on 72,000 made-up documents and 4,200 made-up stories of two devices.
+- **Where it is stored (31.5).** The usual place is localStorage: 5,242,880 characters for all keys together in Chrome,
+  of which the data may take `ROOM` (500,000 less, so that the kept edit, the sign-in and the log always fit). What is
+  longer goes, whole, into the spare store: IndexedDB `chronomap-spare`, one record `{ at, after, edited, text }`.
+  `after` tells which text this window knew in the usual place (`markOf`): if that is what stands there at the next
+  start, the spare text is taken as it is; if not (a second window, the version before 31.5 in between, a crash), the
+  two are joined like a sync (`withSpare`; settings carry no time, they come from the one changed last). `edited`: see
+  the kept edit under js/editor.js. `chronomap.spare` in localStorage is a note about it: '1' and a time = the copy of
+  that time is the newest data; '2' and a time = the usual place is newer than every copy up to then.
+- **localStorage can be behind after a crash.** Chrome puts it on the disk only some time after a save (measured:
+  150,000 characters within 50 seconds, 1.5 million not within 7 minutes; a reload does not hurry it, closing the
+  window does), a copy in the spare store at once. So the note can be out of date, and a copy it does not know yet
+  counts as the newest. When the data fits again, the same data goes into the spare store too and stays for a day.
+  Random runs with crashes found why: a left-over removed at the next reload, or a note that was simply believed,
+  each brought back data from long before. Every start looks into the spare store, while the scripts still load (a
+  few thousandths of a second); the app starts through `Store.ready(App.init)`.
+- **A spare store that does not answer at the start** (within 10 seconds when the note says '1', otherwise 3), or answers
+  with an error twice, a second apart: the app starts from the usual place, and the spare store is `shut`
+  (`Store.room().shut`): nothing is written there, no picture is deleted for having no record, and data that does not
+  fit is NOT SAVED. With '1' he is told at once (`notice` 'unread'); otherwise when the answer comes after all and shows
+  newer data. After an error it is asked again every ten seconds, and when nothing newer is in it, it is opened and a
+  change that was NOT SAVED goes there. The next start joins the two. An error must never be taken for "this browser has
+  no such store": after a crash the note about the newest data can be missing.
+- The join goes by the time of the last change, like a sync: with a clock that was set back an older text can win. The
+  settings have no time; those of the document with the latest change of a record are taken, so a setting changed alone
+  in such a session (a Network view) can be lost.
+- `Store.room()` tells how full it is and where the last save went (`kept`: 'here', 'spare', 'window' = nowhere but in
+  memory); `Store.settled()` waits for a save on its way to the spare store; the document event `chrono-room` follows
+  every save. **A message that something was saved goes through `Room.say`, never straight to `UI.toast`.**
+- Taking 31.5 back while data is in the spare store would hide that data (the older version does not look there), and
+  the older version would delete the pictures added since: first Library → Backup → Export JSON, or make room.
 - Names: a seeded fact type "Also named" (`ft_named`; details Name and Kind from `Store.NAME_KINDS`).
   `Store.nameAt(m, t)`, `displayName(m, t)`, `allNames`, `matchesName`, `tagOf`. A tag (son of…, b. year,
   category) shows only when two markers share a name; `marker.tellApart` overrides it. The name index is rebuilt
@@ -390,8 +428,18 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - On the tablet the editor is a full-screen view: `Editor.park()` hides it with the work kept while the map is
   needed, `unpark()` and the `#editor-pill` bring it back. Under `body.ed-side` (PC) `park()` does nothing.
 - Draft autosave: `chronomap.draft`, `persistDraft`, `Editor.resume()`. It holds the draft, its `base` (below) and
-  the message bar, without `moves` and `mirrors`. Save clears it at once. `resume` joins what the saved marker
-  has gained since; for an edit kept by a version before 31.1 (no `base`) `inBoth` makes a cautious one.
+  the message bar, without `moves` and `mirrors`. Save clears it as soon as the save is safe (`Store.settled`). When
+  nothing took the save (31.5) it stays, as the only copy, always with `isNew` (the marker may not be stored at all) and
+  with the `base` from before that save (`unstored`): what is stored is that older marker, so at the next start
+  everything since then counts as his own unsaved change. (With the `base` from after the save the change was undone, as
+  if the other device had done it.) When the draft itself does not fit he is told, once. It is left alone at a start
+  where the spare store did not answer. Its `at` is the time of the last change in it, not of the last writing. Every
+  copy of the data in the spare store tells which kept edit was saved last (`edited`, `Store.lastEdit`), and a kept edit
+  that is not newer is thrown away: after a crash an old one can still be on the disk, and Save would put its older text
+  back. `resume` joins what the saved marker
+  has gained since; for an edit without a `base` (kept by a version before 31.1, or of a new marker) `inBoth` makes a
+  cautious one. A new marker can be in Drive already, although no save of it is stored here: when a sync brings it, the
+  draft stops being new at once. Otherwise Save adds the marker a second time, and Close deletes it on every device.
 - Following the saved marker (31.1): `base` is the saved marker as the editor last saw it, `seen` its text,
   `arrived` = a sync changed it and the form does not show it yet. `setBase` sets all of them and the "unsaved"
   snapshot; call it wherever the draft is set from the store. `takeIn()` joins (`Store.joinMarker`) and **must be
@@ -583,10 +631,9 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - `mergeDocs`: after the newest copy of each marker is chosen, facts and stops with a `facts` tombstone are
   taken out of it (unless the newest record for that id is marked `back`). The copy keeps its stamp.
 - `sharedKey` (is anything different?) sorts object keys, sorts each collection by id and the tombstones by
-  coll, id and time, and leaves out a marker's `mirrors` (derived, and its order follows the order of the
-  markers). So two devices holding the same records in a different order do not rewrite the Drive file. Other
-  derived fields (`start`, `end`, `moves`) are still compared; if one turns out to depend on order, leave it
-  out here too.
+  coll, id and time. So two devices holding the same records in a different order do not rewrite the Drive file.
+  Both documents come from Store without what the app works out (`exportSyncDoc`, `normalizeDoc`; 31.5), so a file
+  written by the version before 31.5, which has all of that in it, does not count as different for it.
 - A sync that changes the marker open in the editor: see "Following the saved marker" under js/editor.js. While
   `replaceSyncDoc` runs, `Store.isApplyingSync()` is true, also for the solver's own events inside it.
 - To test sync without Google: mock `window.fetch` for `googleapis.com` with one file held in a variable, put
@@ -594,11 +641,34 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   nothing goes to Google), then call `Sync.run` with `driveSync` on. Two devices are two saved copies of
   `chronomap.v1`, swapped with `Store.load()` and `Store.notify({ type: 'all' })`.
 
+## js/room.js
+
+- The notice `#room-bar` stands above the top bar. `App.fitLayout` measures it into `--bar-h`; `--top-h` is down to the
+  end of the top bar, the notice included; the full-screen editor begins at `--bar-h`. Its states: `near` (80, 90, 95%;
+  put away with ✕, remembered in `chronomap.roomSeen`), `spare`, `window` (NOT SAVED), `unread` (the spare store did not
+  answer at the start, so the last changes are not on the screen), `both` (these two at once; without Export, because
+  importing that file later would put older data over the newer), `gone` (the spare store holds less than it should).
+  Their order: NOT SAVED, then what the start found, then `spare` with its "nothing is lost", then `near`.
+- Open in the list of the heaviest markers is refused during a step on the map (`Editor.onMap`): such a step ends by
+  writing into the marker that is open then, so the border of one marker would land in another. `Editor.open` itself
+  does not check that: from Library → Markers it can still happen.
+- `Room.say(saved, done)` waits for `Store.settled()`; `Room.info()` is the text of "What can I do?" and of Library →
+  Backup. `beforeunload` asks before a change that is only in memory is thrown away; for the same reason a new release
+  does not reload the page then (`isBusy` in app.js).
+- To test: the browser pane has no limit near 5 million characters, so there only `ROOM` is reached (import `T-` markers
+  with long notes). A storage that is really full, a spare store that refuses and a crash need a real Chrome without a
+  window (`chrome --headless=new --remote-debugging-port=0 --user-data-dir=...`), steered over its debugging port with
+  Python's standard library; `Storage.overrideQuotaForOrigin` makes IndexedDB full (Chrome remembers the old limit for
+  about half a minute: set it before the page opens).
+
 ## js/photos.js
 
 - Bytes in IndexedDB (`chronomap-photos`), records in the Store. `tx()` reopens the database once if the
   connection was dropped; `available` says whether storage works. `prune()` is incremental. Deleting a picture
   removes its overlay.
+- A failed write is told by `onabort` only: at `onerror` the transaction does not know its error yet, and callers got
+  `null` (31.5). `prune` deletes nothing at a start where the spare store did not answer: the record of a picture may
+  be in there.
 
 ## js/log.js
 
@@ -613,6 +683,8 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 
 ## js/app.js
 
+- Start (31.5): `Store.ready(App.init)`, a moment after the page is there, when the spare store has answered. So that an
+  E-ink screen shows no dark page in that moment, a line at the top of `index.html` sets `body.eink` from the stored text.
 - Size: `App.size()`, `chronomap.size`. Sidebar fold: `chronomap.side`. Session restore: `chronomap.session`
   (12 hours) through each tab's `getState` / `setState`.
 - `gotoMarker` / `backHTML`: the trail when a tied name is tapped in a marker's information.

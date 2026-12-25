@@ -53,7 +53,9 @@ https://shanethompson018.github.io/chronomap/ (GitHub Pages, branch `main`, publ
 - Layout classes on `body`, set in `js/app.js` `fitLayout`: `compact` (narrow), `ed-side` (PC: editor is a
   right-hand drawer; otherwise it is a full-screen view), `eink`.
 - Data lives in localStorage `chronomap.v1`, images in IndexedDB. Ties between markers, locations, begins/ends
-  and mirrored facts are **derived** by `Facts.derive` on every change and are never stored or synced.
+  and mirrored facts are **derived** by `Facts.derive` on every change and are never stored or synced. Data that no
+  longer fits in localStorage goes into a spare store (IndexedDB `chronomap-spare`); so a message that something was
+  saved goes through `Room.say`, never straight to `UI.toast`.
 - Basemaps are Esri and OpenTopoMap only. Never add the OpenStreetMap tile server (it blocks the app).
 - Words used on screen: Marker, Fact, Fact type, Tie, Tie type, Time gap, Limit, Location, Begins / Ends,
   Anchor / Reckoned, Library, Images. Keep to them.
@@ -93,6 +95,7 @@ https://shanethompson018.github.io/chronomap/ (GitHub Pages, branch `main`, publ
 | `css/style.css` | All styling; E-ink theme under `body.eink` |
 | `js/app.js` | Tabs, size setting, layout classes, session restore, marker-to-marker trail, offline-cache registration |
 | `js/store.js` | All data and every change to it; settings; names; the pieces sync exchanges |
+| `js/room.js` | The notice when the storage is nearly full or full, "What can I do?", and every "saved" message (`Room.say`) |
 | `js/facts.js` | The fact model; `derive` (ties, locations, begins/ends, siblings, mirrors, "they go there too"); `when` and the wording of a date or its window |
 | `js/dates.js` | Reading, storing, formatting and adding to dates (text such as `4004 BC`, `1776-07-04`) |
 | `js/relations.js` | Time gaps and limits: the solver, windows, conflicts, the tie dialog |
