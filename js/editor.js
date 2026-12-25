@@ -152,15 +152,15 @@ window.Editor = (() => {
           // this is an ordinary edit of that marker: Save would add it twice, and Close would delete it everywhere.
           if (!m) return;
           isNew = false; base = tidy(draft.updatedAt === m.updatedAt ? copyOf(m) : inBoth(draft, copyOf(m))); seen = ''; arrived = true; takeInSoon();
-        } else if (!m) { UI.toast('This marker was deleted on another device', 'error'); draft = null; id = null; drawer.classList.add('hidden'); }
+        } else if (!m) { UI.toast('This marker was deleted on another device', 'error'); leave(); }
         else if (Store.plainText(m, true) !== seen) { arrived = true; takeInSoon(); }
         return;
       }
-      if (evt.type === 'all') { draft = null; id = null; isNew = false; drawer.classList.add('hidden'); return; }
+      if (evt.type === 'all') { leave(); return; }
       if (evt.type === 'source' || evt.type === 'photo' || evt.type === 'photos' || evt.type === 'factType' || evt.type === 'linkType') render();
       if (evt.type === 'relation' || evt.type === 'relations') syncDraftFromStore(true);
       if (evt.type === 'marker' && evt.id === id) {
-        if (evt.deleted) { draft = null; id = null; drawer.classList.add('hidden'); }
+        if (evt.deleted) leave();
         else if (!heldBack() && takeIn()) render(); // a date set outside the form ("Use this" in the conflicts window)
       }
     });
@@ -319,16 +319,47 @@ window.Editor = (() => {
     d.facts.forEach(f => { f.participants = f.participants || []; f.details = f.details || {}; });
     return d;
   }
+  // ---------- a step outside the form: on the map, or the edges dialog (31.6) ----------
+  // Such a step ends by writing into one fact of the marker. Meanwhile facts can be added and removed in the form, and
+  // another marker can be opened in it. So the fact is found again by its name and not by its number, and only in the
+  // marker the step was started from. Opening another marker, or closing the editor, ends the step, and asks first if
+  // that would lose something.
+  let step = null; // { on: does it still go on, work: what he would lose, in words, or '', doing: what he is at, end }
+  function toFact(i, put) { // `put` gets the fact and what the step has to give; false: it has no place for it any more
+    const marker = id, fact = draft.facts[i].id;
+    return (...got) => {
+      const f = draft && id === marker ? draft.facts.find(x => x.id === fact) : null;
+      if (!f || put(f, ...got) === false) { UI.toast('What this was for is no longer there, so nothing was changed', 'error'); return; }
+      render();
+    };
+  }
+  function onTheMap(start, doing = 'drawing') {
+    if (!mayEndStep()) return;
+    App.showTab('map'); start();
+    const no = MapView.stepNo();
+    step = { on: () => !!no && MapView.stepNo() === no, work: MapView.pickHasWork, doing, end: MapView.cancelPick };
+  }
+  const stepOn = () => !!step && step.on();
+  function endStep() { const s = step; step = null; if (s && s.on()) s.end(); }
+  function mayEndStep() {
+    if (stepOn() && step.work() && !confirm(`You are still ${step.doing} for "${draft && draft.name || 'the marker being edited'}" on the map. Stop and lose ${step.work()}?`)) return false;
+    endStep(); return true;
+  }
+  // The editor is closed, whatever closed it.
+  function leave() { draft = null; id = null; isNew = false; drawer.classList.add('hidden'); endStep(); }
+
   // Opening a marker while another has unsaved changes asks first (the editor may be parked out of sight).
   function mayReplace() {
-    if (!draft || !isDirty()) return true;
-    return confirm(`"${draft.name || 'The marker being edited'}" has unsaved changes. Discard them?`);
+    if (!draft || !isDirty()) return mayEndStep();
+    if (!confirm(`"${draft.name || 'The marker being edited'}" has unsaved changes. Discard them?`)) return false;
+    endStep(); return true;
   }
+  const stay = () => { if (stepOn()) App.showTab('map'); else unpark(); }; // after a "no": back to what he was at
   // slot: a date to go to (from the conflicts panel): its fact is opened and its date box marked
   function open(markerId, slot) {
     const m = Store.marker(markerId); if (!m) return;
     if (draft && !isNew && id === markerId) { unpark(); showSlot(slot); return; } // already being edited: just show it
-    if (!mayReplace()) { unpark(); return; }
+    if (!mayReplace()) { stay(); return; }
     clearTimeout(unparkTimer); parked = false;
     discardNew();
     id = markerId; isNew = false;
@@ -351,7 +382,7 @@ window.Editor = (() => {
   }
   // A new marker lives only in the draft until it is saved (so cancelling leaves nothing behind).
   function openNew(data = {}) {
-    if (!mayReplace()) { unpark(); return; }
+    if (!mayReplace()) { stay(); return; }
     clearTimeout(unparkTimer); parked = false;
     discardNew();
     draft = tidy(Object.assign(blankMarker(), JSON.parse(JSON.stringify(data))));
@@ -370,10 +401,9 @@ window.Editor = (() => {
   function discardNew() { if (draft && isNew && !Store.marker(id)) Store.deleteMarker(id); } // (what mentions it; a marker that is stored is never "new")
   function isOpen() { return !!draft; }
   function cancel(force = false) {
-    if (!force && isDirty() && !confirm(isNew ? 'Close without saving this new marker?' : 'Close without saving your changes?')) return;
+    if (!force && !(isDirty() ? confirm(isNew ? 'Close without saving this new marker?' : 'Close without saving your changes?') : mayEndStep())) return;
     discardNew();
-    draft = null; id = null; isNew = false;
-    drawer.classList.add('hidden'); drawer.innerHTML = '';
+    leave(); drawer.innerHTML = '';
   }
   function save() {
     if (arrived && midStep()) { UI.toast('Finish or cancel the step on the map first, then press Save', 'error'); return; }
@@ -414,8 +444,8 @@ window.Editor = (() => {
   function remove() {
     if (isNew) { cancel(); return; }
     if (!confirm(`Delete "${draft.name}" and all of its facts?`)) return;
-    const d = id; draft = null; id = null; isNew = false; savedSnapshot = '';
-    drawer.classList.add('hidden'); drawer.innerHTML = '';
+    const d = id; savedSnapshot = '';
+    leave(); drawer.innerHTML = '';
     Store.deleteMarker(d);
   }
 
@@ -761,19 +791,19 @@ window.Editor = (() => {
     const parts = [h('div', { class: 'narrow', style: { minWidth: '150px' } }, kindSel)];
     if (w && w.kind === 'point') {
       parts.push(h('input', { type: 'text', 'data-bind': `facts.${i}.where.lat`, value: w.lat ?? '', placeholder: 'lat', title: 'Latitude in decimal degrees (south is negative). A whole position pasted here, such as 31.7683, 35.2137 or 31\u00b046\u2032N 35\u00b013\u2032E, fills both boxes.' }), h('input', { type: 'text', 'data-bind': `facts.${i}.where.lng`, value: w.lng ?? '', placeholder: 'lng', title: 'Longitude in decimal degrees (west is negative). A whole position pasted here fills both boxes.' }),
-        h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', onclick: () => { App.showTab('map'); MapView.pickPoint(ll => { if (!draft) return; draft.facts[i].where = { kind: 'point', lat: +ll.lat.toFixed(5), lng: +ll.lng.toFixed(5) }; render(); }, `Click on the map to place "${Store.factTitle(f)}"`); } }, '📍 Place on map')),
-        w.lat != null && w.lat !== '' ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Drag the pin to a new place; nothing changes until you press Done', onclick: () => { App.showTab('map'); MapView.movePoint({ lat: w.lat, lng: w.lng }, ll => { if (!draft) return; draft.facts[i].where = { kind: 'point', lat: +ll.lat.toFixed(5), lng: +ll.lng.toFixed(5) }; render(); UI.toast('Pin moved in the editor. Press Save to keep it.'); }, `Drag "${Store.factTitle(f)}" to its new place (or click the map), then press Done`); } }, '✥ Move pin')) : null,
+        h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', onclick: () => onTheMap(() => MapView.pickPoint(toFact(i, (x, ll) => { x.where = { kind: 'point', lat: +ll.lat.toFixed(5), lng: +ll.lng.toFixed(5) }; }), `Click on the map to place "${Store.factTitle(f)}"`)) }, '📍 Place on map')),
+        w.lat != null && w.lat !== '' ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Drag the pin to a new place; nothing changes until you press Done', onclick: () => onTheMap(() => MapView.movePoint({ lat: w.lat, lng: w.lng }, toFact(i, (x, ll) => { x.where = { kind: 'point', lat: +ll.lat.toFixed(5), lng: +ll.lng.toFixed(5) }; UI.toast('Pin moved in the editor. Press Save to keep it.'); }), `Drag "${Store.factTitle(f)}" to its new place (or click the map), then press Done`), 'moving a pin') }, '✥ Move pin')) : null,
         h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', disabled: w.lat == null, title: 'Move the map to this place', onclick: () => { peekMap(); MapView.showPosition({ lat: w.lat, lng: w.lng }, 'pin'); } }, '🎯')));
     } else if (w && (w.kind === 'area' || w.kind === 'route')) {
       const has = !!(w.coords && w.coords.length);
       const earlier = !has && w.kind === 'area' ? borderBefore(i) : null; // 28.3: a border change need not be drawn from nothing
-      const fromPicture = (coords, rough) => { if (!draft) return; draft.facts[i].where = Object.assign({}, draft.facts[i].where, { kind: w.kind, coords, rough: w.kind === 'area' ? rough : [] }); render(); UI.toast('Outline drafted from the picture. Press Save to keep it.'); };
+      const fromPicture = toFact(i, (x, coords, rough) => { x.where = Object.assign({}, x.where, { kind: w.kind, coords, rough: w.kind === 'area' ? rough : [] }); UI.toast('Outline drafted from the picture. Press Save to keep it.'); });
       parts.push(h('span', { class: 'muted' }, has ? `${w.coords.length} corners` : 'not drawn yet'),
         has ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Drag, add or delete corners and simplify; nothing changes until you press Done', onclick: () => startEdit(i, 'coords') }, w.kind === 'area' ? '✥ Edit border' : '✥ Edit route')) : null,
-        h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: has ? 'Throw the outline away and click a new one' : 'Click the corners on the map', onclick: () => { App.showTab('map'); MapView.drawShape(w.kind === 'area' ? 'area' : 'path', [], coords => { if (!draft) return; const cur = draft.facts[i].where || {}; draft.facts[i].where = Object.assign({}, cur, { kind: w.kind, coords: coords.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]), rough: [] }); render(); }); } }, has ? '↺ Redraw' : '✏️ Draw on map')),
+        h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: has ? 'Throw the outline away and click a new one' : 'Click the corners on the map', onclick: () => onTheMap(() => MapView.drawShape(w.kind === 'area' ? 'area' : 'path', [], toFact(i, (x, coords) => { x.where = Object.assign({}, x.where, { kind: w.kind, coords: coords.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]), rough: [] }); }))) }, has ? '↺ Redraw' : '✏️ Draw on map')),
         earlier ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: `Copy the outline of ${earlier.said} into this fact and open it, so only the corners that moved need dragging. That border stays as it was.`, onclick: () => startFromBorder(i, earlier.k) }, '⧉ Start from the border before this date')) : null,
-        window.Overlay && Overlay.isActive() ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Click inside a tinted region of the overlaid picture; its outline becomes this shape', onclick: () => Overlay.fill(fromPicture) }, '⬚ Fill from picture')) : null,
-        window.Overlay && Overlay.isActive() ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Click a drawn line on the overlaid picture; the app follows it', onclick: () => Overlay.trace(fromPicture) }, '〰 Trace from picture')) : null,
+        window.Overlay && Overlay.isActive() ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Click inside a tinted region of the overlaid picture; its outline becomes this shape', onclick: () => onTheMap(() => Overlay.fill(fromPicture)) }, '⬚ Fill from picture')) : null,
+        window.Overlay && Overlay.isActive() ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Click a drawn line on the overlaid picture; the app follows it', onclick: () => onTheMap(() => Overlay.trace(fromPicture)) }, '〰 Trace from picture')) : null,
         h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', disabled: !(w.coords && w.coords.length), title: 'Move the map to this shape', onclick: () => { peekMap(); MapView.showPosition({ coords: w.coords }, w.kind === 'area' ? 'area' : 'path'); } }, '🎯')));
     } else if (w && w.kind === 'marker') {
       parts.push(UI.markerSelect({ value: w.markerId, exclude: [id], placeholder: 'which marker (an area, a town, an event)…', onChange: v => { draft.facts[i].where = { kind: 'marker', markerId: v }; } }));
@@ -794,10 +824,10 @@ window.Editor = (() => {
       h('span', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))', flex: 'none' } }, sum.length ? sum.join(' · ') : 'all edges firm, no extent'),
       h('button', { type: 'button', class: 'small', title: 'Mark which edges of the outline are only guessed', onclick: () => roughEdgesDialog(i, 'coords') }, 'Firm / rough edges…'),
       hasExt ? h('button', { type: 'button', class: 'small', title: 'Drag, add or delete the extent\'s corners; nothing changes until you press Done', onclick: () => startEdit(i, 'extent') }, '✥ Edit extent') : null,
-      h('button', { type: 'button', class: 'small', title: hasExt ? 'Throw the extent away and click a new one' : 'Draw a second outline: the furthest the territory might reach', onclick: () => {
-        App.showTab('map');
-        MapView.drawShape('area', hasExt ? [] : w.coords, coords => { if (!draft) return; draft.facts[i].where.extent = coords.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]); draft.facts[i].where.extentRough = []; render(); });
-      } }, hasExt ? '↺ Redraw extent' : '⬠ Draw extent'),
+      h('button', { type: 'button', class: 'small', title: hasExt ? 'Throw the extent away and click a new one' : 'Draw a second outline: the furthest the territory might reach', onclick: () => onTheMap(() => MapView.drawShape('area', hasExt ? [] : w.coords, toFact(i, (x, coords) => {
+        if (!x.where || x.where.kind !== w.kind) return false;
+        x.where.extent = coords.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]); x.where.extentRough = [];
+      }))) }, hasExt ? '↺ Redraw extent' : '⬠ Draw extent'),
       hasExt ? h('button', { type: 'button', class: 'small', onclick: () => roughEdgesDialog(i, 'extent') }, 'Extent edges…') : null,
       hasExt ? h('button', { type: 'button', class: 'small', title: 'Remove the extent outline', onclick: () => { delete draft.facts[i].where.extent; delete draft.facts[i].where.extentRough; render(); } }, '✕ extent') : null);
   }
@@ -806,14 +836,12 @@ window.Editor = (() => {
   function startEdit(i, which) {
     const w = draft.facts[i].where;
     const coords = which === 'extent' ? w.extent : w.coords, key = which === 'extent' ? 'extentRough' : 'rough';
-    App.showTab('map');
-    MapView.editShape(w.kind === 'area' ? 'area' : 'path', coords, (pts, rough) => {
-      if (!draft) return;
-      const ww = draft.facts[i].where;
-      if (which === 'extent') ww.extent = pts; else ww.coords = pts;
-      ww[key] = rough;
-      render(); UI.toast('Outline updated in the editor. Press Save to keep it.');
-    }, { rough: w[key] || [] });
+    onTheMap(() => MapView.editShape(w.kind === 'area' ? 'area' : 'path', coords, toFact(i, (x, pts, rough) => {
+      if (!x.where || x.where.kind !== w.kind) return false;
+      if (which === 'extent') x.where.extent = pts; else x.where.coords = pts;
+      x.where[key] = rough;
+      UI.toast('Outline updated in the editor. Press Save to keep it.');
+    }), { rough: w[key] || [] }));
   }
   // "Start from the border before this date" (28.3), for a border change added in the editor: the same idea as
   // "Change border here" below, from the fact's side. The border this fact's own would follow is the latest outline
@@ -832,7 +860,7 @@ window.Editor = (() => {
     return best && { k: best.k, said: best.date ? `the border of ${Dates.formatInput(best.date)}` : 'the earlier border' };
   }
   function startFromBorder(i, k) {
-    const src = draft.facts[k]; if (!src || !src.where) return;
+    const src = draft.facts[k]; if (!src || !src.where || !mayEndStep()) return;
     draft.facts[i].where = JSON.parse(JSON.stringify(src.where)); // the outline, its rough edges and its extent; the earlier fact keeps its own
     render();
     UI.toast('Border copied: drag the corners that moved, press Done, then Save');
@@ -846,7 +874,9 @@ window.Editor = (() => {
     if (tt == null) { UI.toast('Untick "Show all times" and move the slider to the date of the new border first', 'error'); return; }
     const mv = Store.positionAt(m, tt);
     if (!mv || !(mv.coords && mv.coords.length)) { UI.toast('No border is in force at this date', 'error'); return; }
+    if (!mayEndStep()) return; // (this marker can be open already, with a drawing for it)
     open(markerId);
+    if (!draft || id !== markerId) return; // he kept the marker he was at
     let i = draft.facts.findIndex(f => f.id === mv.id);
     const src = i >= 0 ? draft.facts[i] : null;
     if (!src || Dates.toDays(src.date) !== tt) {
@@ -862,7 +892,9 @@ window.Editor = (() => {
     const w = draft.facts[i].where;
     const coords = which === 'extent' ? w.extent : w.coords;
     const key = which === 'extent' ? 'extentRough' : 'rough';
-    const set = new Set(w[key] || []);
+    if (!mayEndStep()) return;
+    const set = new Set(w[key] || []), ticked = () => [...set].sort((a, b) => a - b).join(), before = ticked();
+    const done = toFact(i, x => { if (!x.where || x.where.kind !== w.kind) return false; x.where[key] = [...set].sort((a, b) => a - b); });
     peekMap();
     MapView.showVertexNumbers(coords);
     MapView.showPosition({ coords }, 'area');
@@ -878,9 +910,10 @@ window.Editor = (() => {
         h('button', { class: 'small', onclick: () => { boxes.forEach(b => { b.querySelector('input').checked = true; }); coords.forEach((_, k) => set.add(k)); } }, 'All rough'),
         h('button', { class: 'small', onclick: () => { boxes.forEach(b => { b.querySelector('input').checked = false; }); set.clear(); } }, 'All firm'),
         h('span', { class: 'spacer' }),
-        h('button', { class: 'primary', onclick: () => { if (!draft) return; draft.facts[i].where[key] = [...set].sort((a, b) => a - b); m.close(); render(); } }, 'Done'),
+        h('button', { class: 'primary', onclick: () => { m.close(); done(); } }, 'Done'),
         h('button', { onclick: () => m.close() }, 'Cancel')));
     const m = UI.modal({ title: which === 'extent' ? 'Edges of the extent outline' : 'Edges of the border', body, width: '420px', side: true, onClose: () => { MapView.hideVertexNumbers(); unpark(); } });
+    step = { on: () => m.box.isConnected, work: () => (ticked() !== before ? 'what you have ticked' : ''), doing: 'marking the edges', end: m.close };
   }
   // "Starts at" / "Ends at" on a fact whose type is ticked "a journey" (Library, Fact types). Whoever travels
   // (this marker when it is a pin, and everyone in a role ticked "they go there too") is at the start place
@@ -905,7 +938,10 @@ window.Editor = (() => {
       kindSel.addEventListener('change', () => { draft.facts[i].stops[k].kind = kindSel.value; render(); });
       const btn = (label, title, fn, off) => h('button', { type: 'button', class: 'small narrow', title, disabled: !!off, onclick: fn }, label);
       const head = row(h('span', { class: 'narrow muted journey-n' }, `${k + 1}.`), here, h('div', { class: 'narrow' }, kindSel),
-        s.at.kind === 'point' ? btn('✥', 'Move this point: drag it or click the map, then press Done', () => { App.showTab('map'); MapView.movePoint({ lat: s.at.lat, lng: s.at.lng }, ll => { if (!draft) return; draft.facts[i].stops[k].at = point(ll); render(); UI.toast('Point moved in the editor. Press Save to keep it.'); }, 'Drag the point to its new place (or click the map), then press Done'); }) : null,
+        s.at.kind === 'point' ? btn('✥', 'Move this point: drag it or click the map, then press Done', () => onTheMap(() => MapView.movePoint({ lat: s.at.lat, lng: s.at.lng }, toFact(i, (x, ll) => {
+          const at = (x.stops || []).find(y => y.id === s.id); if (!at) return false;
+          at.at = point(ll); UI.toast('Point moved in the editor. Press Save to keep it.');
+        }), 'Drag the point to its new place (or click the map), then press Done'), 'moving a pin')) : null,
         s.at.kind === 'point' ? btn('🎯', 'Move the map to this point', () => { peekMap(); MapView.showPosition({ lat: s.at.lat, lng: s.at.lng }, 'pin'); }) : null,
         btn('↑', 'Earlier on the way', () => shift(k, -1), k === 0), btn('↓', 'Later on the way', () => shift(k, 1), k === stops.length - 1),
         btn('✕', 'Remove this place from the journey', () => { const list = stops.slice(); list.splice(k, 1); setStops(list); }));
@@ -915,7 +951,7 @@ window.Editor = (() => {
       return h('div', { class: 'journey-stop' }, head, dates);
     });
     const adder = UI.markerSelect({ exclude: [id], placeholder: stops.length ? '+ another place: a marker…' : '+ a place on the way: a marker…', onChange: v => { if (v) setStops(stops.concat([blankStop({ kind: 'marker', markerId: v })])); } });
-    const addPoint = h('button', { type: 'button', class: 'small', title: 'A place that has no marker: click it on the map', onclick: () => { App.showTab('map'); MapView.pickPoint(ll => { if (!draft) return; const fx = draft.facts[i]; fx.stops = (fx.stops || []).concat([blankStop(point(ll))]); render(); }, 'Click on the map where the journey stops or passes'); } }, '📍 or a point on the map');
+    const addPoint = h('button', { type: 'button', class: 'small', title: 'A place that has no marker: click it on the map', onclick: () => onTheMap(() => MapView.pickPoint(toFact(i, (x, ll) => { x.stops = (x.stops || []).concat([blankStop(point(ll))]); }), 'Click on the map where the journey stops or passes')) }, '📍 or a point on the map');
     return h('div', { class: 'fact-where fact-journey' },
       box('Starts at', 'startAt', 'where they set out from…'),
       h('div', { class: 'journey-places' },
@@ -1037,7 +1073,7 @@ window.Editor = (() => {
   // ---------- portrait & images ----------
   function renderPortrait() {
     const p = draft.photoId && Store.photo(draft.photoId);
-    const pickBtn = h('button', { type: 'button', class: 'small', onclick: async () => { const ids = await Photos.pick(); if (ids.length && draft) { draft.photoId = ids[0]; render(); } } }, p ? 'Change…' : '🖼️ Choose or upload…');
+    const pickBtn = h('button', { type: 'button', class: 'small', onclick: async () => { const here = id, ids = await Photos.pick(); if (ids.length && draft && id === here) { draft.photoId = ids[0]; render(); } } }, p ? 'Change…' : '🖼️ Choose or upload…');
     return h('div', { class: 'ed-photo' },
       p ? h('div', { style: { cursor: 'zoom-in' }, onclick: () => Photos.view(p.id) }, Photos.thumbEl(p, 64)) : h('div', { class: 'photo-thumb missing', style: { width: '64px', height: '64px' } }, '👤'),
       h('div', {}, h('div', { class: 'row', style: { gap: '6px' } }, pickBtn,
@@ -1050,7 +1086,7 @@ window.Editor = (() => {
       h('div', { style: { cursor: 'zoom-in' }, onclick: () => Photos.view(p.id), title: p.title }, Photos.thumbEl(p, 64)),
       h('button', { type: 'button', class: 'small', title: 'Remove from this marker', onclick: () => { draft.photoIds = draft.photoIds.filter(x => x !== p.id); render(); } }, '✕')));
     return h('div', {}, h('div', { class: 'ed-gallery' }, items),
-      h('button', { type: 'button', class: 'small', style: { marginTop: '6px' }, onclick: async () => { const ids = await Photos.pick({ multi: true, exclude: draft.photoIds }); if (ids.length && draft) { draft.photoIds.push(...ids); render(); } } }, '+ Add images'));
+      h('button', { type: 'button', class: 'small', style: { marginTop: '6px' }, onclick: async () => { const here = id, ids = await Photos.pick({ multi: true, exclude: draft.photoIds }); if (ids.length && draft && id === here) { draft.photoIds.push(...ids); render(); } } }, '+ Add images'));
   }
 
   // ---------- fields (a tree: "Born/Place" is the sub-field Place under Born) ----------
@@ -1144,5 +1180,5 @@ window.Editor = (() => {
     return out;
   }
 
-  return { init, open, openNew, cancel, isOpen, onMap, isParked: () => !!draft && parked, changeBorderHere, park, unpark, resume };
+  return { init, open, openNew, cancel, isOpen, isParked: () => !!draft && parked, changeBorderHere, park, unpark, resume };
 })();

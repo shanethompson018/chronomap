@@ -52,11 +52,7 @@ window.Room = (() => {
   const explain = () => { if (box) box.close(); box = UI.modal({ title: 'Room for your data on this device', body: info(), width: '640px', onClose: () => { box = null; } }); };
   function info() {
     const r = Store.room();
-    const open = id => { // (a step on the map ends by writing into the marker that is open then)
-      if (Editor.onMap()) { UI.toast('Finish or cancel the step on the map first, then open this marker', 'error'); return; }
-      if (box) box.close();
-      Editor.open(id);
-    };
+    const open = id => { if (box) box.close(); Editor.open(id); };
     const how = { spare: 'What did not fit is in a spare store on this device. It is put back every time the app opens, so ' + (r.notice === 'gone' ? '' : 'nothing is lost and ') + 'you can go on working. When there is room again, it goes to the usual place by itself.',
       window: r.notice === 'unread' ? 'The spare store on this device does not answer. What you changed since you opened the app is only in this window.'
         : 'The spare store on this device did not take it either. Your last changes are only in this window until you export them or make room.' }[r.kept];

@@ -161,7 +161,8 @@ window.App = (() => {
     let m = UI.topModal(false);
     if (m) { m.close(); return `closed the dialog${m.title ? ` "${m.title}"` : ''}`; }
     if (MapView.isPicking()) {
-      if (MapView.pickHasWork() && !confirm('Stop here and lose what you have drawn?')) return 'kept the drawing on the map';
+      const lost = MapView.pickHasWork();
+      if (lost && !confirm(`Stop here and lose ${lost}?`)) return 'kept the drawing on the map';
       MapView.cancelPick(); return 'stopped placing on the map';
     }
     m = UI.topModal(true);

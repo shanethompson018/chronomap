@@ -294,8 +294,9 @@ window.Overlay = (() => {
       if (res.count < 30) { UI.toast('Only a few pixels match there: raise the tolerance a little', 'error'); return; }
       const contour = rdp(boundary(res.mask, px.width, px.height, res.start, res.count), 1.2);
       if (contour.length < 3) { UI.toast('No region found there', 'error'); return; }
-      MapView.editShape('area', toCoords(contour), cb, { text: `Filled from the picture (${contour.length} corners): drag what is off, delete strays, Simplify, then Done` });
+      MapView.editShape('area', toCoords(contour), cb, { no, text: `Filled from the picture (${contour.length} corners): drag what is off, delete strays, Simplify, then Done` });
     }, 'Click inside the region on the picture');
+    const no = MapView.stepNo(); // the outline goes on with this step
   }
   // Trace: click a drawn line on the picture → follow it as far as its colour continues.
   function trace(cb) {
@@ -318,8 +319,9 @@ window.Overlay = (() => {
       const pts = rdp(w.path.map(p => [p[0] + x0 - 1, p[1] + y0 - 1]), 1.5);
       const kind = w.closed ? 'area' : 'path';
       if (w.closed) pts.pop();
-      MapView.editShape(kind, toCoords(pts), (coords, rough) => cb(coords, rough, kind), { text: `Traced from the picture (${pts.length} corners${w.closed ? ', closed' : ''}): drag what is off, delete strays, Simplify, then Done` });
+      MapView.editShape(kind, toCoords(pts), (coords, rough) => cb(coords, rough, kind), { no, text: `Traced from the picture (${pts.length} corners${w.closed ? ', closed' : ''}): drag what is off, delete strays, Simplify, then Done` });
     }, 'Click on the line you want to follow');
+    const no = MapView.stepNo();
   }
   function defaultCategory(kind) { return Store.categories().find(c => (c.defaultKind || 'pin') === kind)?.id || Store.categories()[0]?.id || null; }
   function newMarkerFrom(coords, rough, kind) {

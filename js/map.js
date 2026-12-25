@@ -6,7 +6,8 @@ window.MapView = (() => {
   const primary = new Map();         // markerId -> the copy with the highest weight (used for ties and locate)
   let t = 0, range = { min: 0, max: 1 }, ignoreTime = false, playTimer = null;
   let hiddenCats = new Set(), search = '', sourceFilter = '';
-  let pick = null;                   // { type:'point'|'shape'|'edit'|'move', kind, cb, points, layer, verts, ... }
+  let pick = null;                   // { no, type:'point'|'shape'|'edit'|'move', kind, cb, points, layer, verts, ... }
+  let pickNo = 0;                    // each step on the map has a number, so that the editor knows whether the one it started still goes on (31.6)
   let showLabels = true, showTies = true;
 
   // ---------- init ----------
@@ -792,14 +793,15 @@ window.MapView = (() => {
 
   function pickPoint(cb, text, onCancel) {
     cancelPick();
-    pick = { type: 'point', cb, onCancel };
+    pick = { no: ++pickNo, type: 'point', cb, onCancel };
     $('map').classList.add('picking');
     banner(text || 'Click on the map to place the point', [{ label: 'Cancel', fn: cancelPick }]);
     coordBox(ll => { if (!pick || pick.type !== 'point') return; const done = pick.cb; pick.onCancel = null; cancelPick(); done(ll); });
   }
   function drawShape(kind, initial, cb) {
     cancelPick();
-    pick = { type: 'shape', kind, cb, points: (initial || []).map(p => [+p[0], +p[1]]) };
+    pick = { no: ++pickNo, type: 'shape', kind, cb, points: (initial || []).map(p => [+p[0], +p[1]]) };
+    pick.began = String(pick.points); // (the extent begins with a copy of the border)
     pick.layer = (kind === 'area' ? L.polygon : L.polyline)(pick.points, { color: '#ffb84f', weight: 3, dashArray: '6 4', fillOpacity: 0.15 }).addTo(map);
     pick.verts = L.layerGroup().addTo(map);
     redrawTemp();
@@ -845,10 +847,10 @@ window.MapView = (() => {
   // Nothing on the map moves by accident: corners and pins only become draggable inside one of these modes,
   // and the change reaches the editor only on Done (Cancel throws it away; Save in the editor keeps it).
   const editColor = () => (App.isEink() ? '#000' : '#ffb84f');
-  function editShape(kind, initial, cb, opts = {}) {
+  function editShape(kind, initial, cb, opts = {}) { // (opts.no: this goes on with the step of that number)
     cancelPick();
     const points = (initial || []).map(p => [+p[0], +p[1]]);
-    pick = { type: 'edit', kind, cb, points, rough: new Set(opts.rough || []), history: [], selected: null, text: opts.text || '' };
+    pick = { no: opts.no || ++pickNo, made: !!opts.no, type: 'edit', kind, cb, points, rough: new Set(opts.rough || []), history: [], selected: null, text: opts.text || '' };
     pick.layer = (kind === 'area' ? L.polygon : L.polyline)(points, { color: editColor(), weight: 3, fillOpacity: 0.12, interactive: false }).addTo(map);
     pick.verts = L.layerGroup().addTo(map);
     map.doubleClickZoom.disable();
@@ -942,7 +944,7 @@ window.MapView = (() => {
   function movePoint(latlng, cb, text) {
     cancelPick();
     const ll = latlng && latlng.lat != null && latlng.lat !== '' ? L.latLng(+latlng.lat, +latlng.lng) : map.getCenter();
-    pick = { type: 'move', cb };
+    pick = { no: ++pickNo, type: 'move', cb, from: ll };
     pick.layer = L.marker(ll, { draggable: true, icon: L.divIcon({ className: 'edit-vert big', html: '<span></span>', iconSize: [22, 22], iconAnchor: [11, 11] }), zIndexOffset: 1000, autoPan: true }).addTo(map);
     if (!map.getBounds().contains(ll)) goTo(ll, Math.max(map.getZoom(), 7));
     $('map').classList.add('editing');
@@ -972,9 +974,11 @@ window.MapView = (() => {
     });
   }
 
-  return { init, show, getState, setState, refresh, locate, showPosition, setTime, time, pickPoint, drawShape, editShape, movePoint, cancelPick, fitAll, goToBounds, showVertexNumbers, hideVertexNumbers, isPicking: () => !!pick,
-    // a drawing or an outline being changed that Cancel would throw away (Android's Back asks before it does)
-    pickHasWork: () => !!pick && ((pick.type === 'shape' && pick.points.length > 0) || (pick.type === 'edit' && pick.history.length > 0)),
+  return { init, show, getState, setState, refresh, locate, showPosition, setTime, time, pickPoint, drawShape, editShape, movePoint, cancelPick, fitAll, goToBounds, showVertexNumbers, hideVertexNumbers, isPicking: () => !!pick, stepNo: () => (pick ? pick.no : 0),
+    // what Cancel would throw away, in words, or '' (Android's Back and the editor ask before they do): a drawing, an
+    // outline that was changed or that Fill or Trace just made, a pin that is not where it was
+    pickHasWork: () => (!pick ? '' : pick.type === 'move' ? (pick.layer.getLatLng().equals(pick.from) ? '' : "the pin's new place")
+      : (pick.type === 'shape' && pick.points.length > 0 && String(pick.points) !== pick.began) || (pick.type === 'edit' && (pick.made || pick.history.length > 0)) ? 'what you have drawn' : ''),
     // close the information bubble if one is open (its box lingers on the page while it fades, so the page is not asked)
     closeBubble: () => { const p = map && map._popup; if (!p || !map.hasLayer(p)) return false; map.closePopup(); return true; },
     leaflet: () => map };
