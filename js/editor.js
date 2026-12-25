@@ -28,7 +28,10 @@ window.Editor = (() => {
   let pendingDraft = (() => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } })(); // read once, at start-up
   let draftTimer = null, noRoom = false; // noRoom: the edit being typed could not be kept, and he has been told
   let unstored = null; // { id, base }: a marker whose last save is stored nowhere, or not yet (31.5), and what was stored of it before. The copy kept here is then all there is of that save
-  let draftAt = 0, draftSays = ''; // the time of the last change in the kept copy (always later than the edit saved last, even if the clock is set back), and what the copy says
+  let draftAt = 0, draftSays = ''; // the time of the last change in the kept copy (always later than the one before, even if the clock is set back), and what the copy says
+  let edit = null, goesOn = []; // the name of the edit that is kept, and the kept ones that it goes on from, each with its time. By the name Store knows which ones were saved: a crash can bring back a kept copy from before that (31.7)
+  function editSaved() { goesOn.concat(edit === null ? [] : [[edit, draftAt]]).forEach(e => Store.savedEdit(...e)); newEdit(); }
+  const newEdit = () => { edit = null; goesOn = []; };
   function persistDraft() {
     clearTimeout(draftTimer); draftTimer = null;
     if (pendingDraft) return; // start-up has not yet decided what to do with the one found
@@ -41,10 +44,11 @@ window.Editor = (() => {
     try {
       const says = copy ? JSON.stringify(slim(copy)) : '';
       // (only written once more, at a reload say: it keeps its time, or an old copy would pass for newer than what was saved since)
-      if (copy && (says !== draftSays || draftAt <= Store.lastEdit())) draftAt = Math.max(Date.now(), draftAt + 1, Store.lastEdit() + 1);
+      if (copy && says !== draftSays) draftAt = Math.max(Date.now(), draftAt + 1);
       draftSays = says;
-      if (copy) localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: draftAt, id: copy.id, isNew: isNew || only, draft: slim(copy), base: slim(was), news: typed ? news : null, openFacts: [...openFacts] }));
-      else if (!room.busy) localStorage.removeItem(DRAFT_KEY);
+      if (copy && edit === null) edit = Store.uid();
+      if (copy) localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: draftAt, edit, goesOn, id: copy.id, isNew: isNew || only, draft: slim(copy), base: slim(was), news: typed ? news : null, openFacts: [...openFacts] }));
+      else if (!room.busy) { localStorage.removeItem(DRAFT_KEY); newEdit(); }
       noRoom = false;
     } catch (e) {
       if (noRoom || !copy) return;
@@ -60,10 +64,15 @@ window.Editor = (() => {
     // The markers on the screen are not the newest, or cannot be (31.5): it waits for the next start.
     if (room.notice === 'unread' || (room.shut && sv && (sv.base ? !old || sv.base.updatedAt > old.updatedAt : !old && !sv.isNew))) return false;
     pendingDraft = null;
+    if (!sv && !draft) Store.savedEdit('', Date.now()); // nothing waits: a kept copy without a name (from before 31.7) that a crash brings back later was saved or dropped
     if (!sv || !sv.draft || draft) { persistDraft(); return false; }
-    // Saved since: after a crash an older kept copy can be on the disk still, beside newer data in the spare store (31.5).
-    if (sv.at <= Store.lastEdit()) { persistDraft(); return false; }
-    draftAt = sv.at || 0;
+    // Saved since: after a crash an older kept copy can be on the disk still, beside newer data in the spare store (31.5). (One
+    // that he dropped is offered once more then: better that than words that are lost, as another window may still have it.)
+    // Here it gets a name of its own: the window it comes from may still be open, and go on with it. Until something is typed
+    // it is the same edit as that one.
+    const mine = [sv.edit || '', sv.at || 0], before = sv.goesOn || [];
+    if ([mine, ...before.filter(e => e[1] >= mine[1])].some(e => Store.wasSaved(...e))) { persistDraft(); return false; }
+    draftAt = mine[1]; edit = null; goesOn = before.concat([mine]).slice(-20);
     if (!sv.isNew && !Store.marker(sv.id)) { persistDraft(); return false; } // the marker has since been deleted
     id = sv.id; isNew = !!sv.isNew && !Store.marker(sv.id); openFacts = new Set(sv.openFacts || []);
     draft = tidy(sv.draft); news = sv.news || null;
@@ -73,7 +82,7 @@ window.Editor = (() => {
       const m = copyOf(Store.marker(id));
       base = tidy(sv.base || (draft.updatedAt === m.updatedAt ? m : inBoth(draft, m))); arrived = true;
       takeIn();
-      if (!isDirty()) { draft = null; id = null; news = null; persistDraft(); return false; } // it had been saved after all
+      if (!isDirty()) { draft = null; id = null; news = null; editSaved(); persistDraft(); return false; } // it had been saved after all
     }
     draftSays = JSON.stringify(slim(draft));
     parked = false;
@@ -363,7 +372,7 @@ window.Editor = (() => {
     clearTimeout(unparkTimer); parked = false;
     discardNew();
     id = markerId; isNew = false;
-    draft = copyOf(m); setBase(m); news = null;
+    draft = copyOf(m); setBase(m); news = null; newEdit();
     openFacts = new Set(); flagSlot = null;
     safeRender();
     drawer.classList.remove('hidden');
@@ -389,7 +398,7 @@ window.Editor = (() => {
     draft.facts.forEach(f => { f.id = f.id || Store.uid(); });
     openFacts = new Set(draft.facts.map(f => f.id));
     id = draft.id; isNew = true;
-    setBase(null); news = null;
+    setBase(null); news = null; newEdit();
     applyCategoryFields();
     savedSnapshot = snapshot();
     safeRender();
@@ -423,7 +432,7 @@ window.Editor = (() => {
     draft.name = draft.name.trim();
     draft.tags = (Array.isArray(draft.tags) ? draft.tags : String(draft.tags).split(',')).map(s => String(s).trim()).filter(Boolean);
     persistDraft(); // the last words typed too, in case the save finds no room (31.5)
-    Store.lastEdit(draftAt);
+    editSaved(); // (before the save: the copy of it in the spare store has to know)
     const wasNew = isNew, data = draft, before = unstored && unstored.id === data.id ? unstored.base : base;
     draft = null; isNew = false; // the store event must not be taken for an outside change
     const cur = wasNew ? null : Store.marker(data.id);

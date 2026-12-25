@@ -266,20 +266,21 @@ window.Store = (() => {
     return o;
   }
 
-  // ---------- where it is stored (31.5) ----------
+  // ---------- where it is stored (31.5, 31.7) ----------
   // The usual place is localStorage. A browser allows 5,242,880 characters there for all keys together, names included
   // (measured in Chrome, 24 Dec 2026); a write that does not fit changes nothing. The data leaves the last part free for
   // the small things that must always fit: the edit being typed (editor.js), the sign-in (sync.js), the problems log.
-  // Data that does not fit goes, whole, into a spare store in IndexedDB. That has room for far more, but it only answers
-  // a moment later, so it is not the usual place. Every start looks there first (`look`), and `load` puts the two together.
-  // A copy in the spare store is on the disk once it is written. localStorage is not: Chrome puts it on the disk a while
-  // after the save (a minute with little data, half an hour and more with much; a reload does not hurry it). So after a
-  // crash the usual place can be from long ago, and with it the note in it about the spare store. Therefore
-  // - the note names the copy it speaks of, by its time: a copy the note does not know yet is newer than the note;
-  // - when the data fits again, the spare store gets the same data as well, and keeps it for a day.
+  // Every save puts the whole data into a spare store in IndexedDB as well. That has room for far more, but it only answers
+  // a moment later, so it is not the usual place. It is there for two things:
+  // - Data that does not fit in the usual place is kept there.
+  // - A crash or a power cut. A copy in the spare store is on the disk once it is written. localStorage is not: Chrome puts
+  //   it on the disk a while after the save (a minute with little data, half an hour and more with much; a reload does not
+  //   hurry it). So after a crash the usual place can be from long ago, and with it the note in it about the spare store.
+  //   Therefore the note names the copy it speaks of, by its time: a copy the note does not know yet is newer than the note.
+  // Every start looks there first (`look`), and `load` puts the two together.
   const LIMIT = 5242880, FREE = 500000, ROOM = LIMIT - FREE;
-  const SPARE_DB = 'chronomap-spare', KEEP = 86400000;
-  const SPARE_KEY = 'chronomap.spare'; // the note: '1' and a time: the copy of that time is the newest data; '2' and a time: the usual place is newer than every copy up to then
+  const SPARE_DB = 'chronomap-spare';
+  const SPARE_KEY = 'chronomap.spare'; // the note: '2' and a time: the usual place is as new as every copy up to then; '1', a time, '/' and another: the copy of the first time is the newest data and does not fit in the usual place, which is as new as every copy up to the second
   let used = 0;            // the characters the data takes
   let kept = 'here';       // where the last save went: 'here' (the usual place), 'spare', or 'window' (neither took it: it is only in memory)
   let refused = '';        // the browser's words when the usual place refused for another reason than lack of room
@@ -287,16 +288,24 @@ window.Store = (() => {
   let shut = false;        // the spare store holds (or may hold) something that could not be read at this start: it is left as it is, for the next start
   let found = null;        // what the spare store held at the start, until `load` has taken it in
   let inSpare = false;     // the newest data is in the spare store, or on its way there
-  let next = null, job = null, putting = false; // the copy to write next ({ rec }; rec null = empty it), the run that sees to it, and whether that is the newest data, nowhere else yet
+  let next = null, job = null, putting = false; // the copy to write next, the run that sees to it, and whether that is the newest data, nowhere else yet
+  let refusedOnce = false; // the spare store did not take a copy: the log tells it once, not at every save
   let stamp = 0;           // the time of the last copy; each is later than the one before, even if the clock is set back
-  let edited = 0;          // the time of the edit that the editor saved last. It goes with every copy: see `resume` in js/editor.js
+  let edits = {};          // the edits in the marker editor that were saved, by name: the time of the last kept copy of each. They go with every copy
+  let fromCopy = false;    // this start took the data from the spare store
   let known = '', knownMark = null; // the text in the usual place as this window last read or wrote it, and what tells it from any other text (worked out when it is needed)
 
   const readKey = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-  function setNote(kind, time) { // (no room even for that: without a note the next start takes the copy for newer, and joins the two)
-    try { localStorage.setItem(SPARE_KEY, kind + String(time)); } catch (e) { try { localStorage.removeItem(SPARE_KEY); } catch (e2) { /* no storage at all */ } }
+  function setNote(kind, time, upTo = note().upTo) { // (no room even for that: without a note the next start takes the copy for newer, and joins the two)
+    const text = kind + time + (kind === '1' ? '/' + upTo : '');
+    try { localStorage.setItem(SPARE_KEY, text); } catch (e) { try { localStorage.removeItem(SPARE_KEY); } catch (e2) { /* no storage at all */ } }
   }
+  const note = () => {
+    const k = readKey(SPARE_KEY) || '', [time, before] = k.slice(1).split('/').map(t => +t || 0);
+    return { kind: k[0], time, upTo: (k[0] === '2' ? time : before) || 0 };
+  };
   const markOf = text => { let n = 0; for (let i = 0; i < text.length; i++) n = (n * 31 + text.charCodeAt(i)) | 0; return text.length + ':' + n; };
+  const editsIn = rec => (rec && (rec.edits || { '': rec.edited || 0 })) || {}; // (a copy from before 31.7 knows only the time of the last one; its edits have no name)
   // One operation on the spare store, each on a connection of its own (Android closes one that is left open).
   function spareDo(mode, fn) {
     return new Promise((res, rej) => {
@@ -325,23 +334,23 @@ window.Store = (() => {
   // record (js/photos.js). He is told at once when the note says that it holds the newest data; otherwise when its answer
   // comes and says so. After an error it is asked again every ten seconds: a full disk or a busy tablet can pass.
   function look() {
-    const key = readKey(SPARE_KEY) || '', kind = key[0], time = +key.slice(1) || 0;
-    const newest = rec => !!rec && (kind !== '2' || rec.at > time); // (also without a note, or when it does not know this copy yet: see above)
+    const { kind, time, upTo } = note();
+    const newest = rec => !!rec && rec.at > upTo; // (also without a note, or when it does not know this copy yet: see above)
     const ask = () => spareDo('readonly', s => s.get('data')), later = ms => new Promise(res => setTimeout(res, ms)).then(ask);
     const asked = ask().catch(() => later(1000));
     return within(asked, kind === '1' ? 10000 : 3000).then(rec => {
-      const at = rec ? rec.at : 0;
-      stamp = Math.max(time, at);
-      if (kind === '1' && at < time) { notice = 'gone'; setNote('2', time); } // the newest data never arrived
-      if (newest(rec)) { found = rec; inSpare = true; edited = rec.edited || 0; setNote('1', at); }
-      else if (rec && Date.now() - time > KEEP) toSpare(null);
+      const at = rec ? rec.at : 0, gone = kind === '1' && at < time; // (gone: the newest data never arrived)
+      stamp = Math.max(time, at); edits = editsIn(rec); // (from every copy, not only the newest: they have to outlive this start, too)
+      if (gone) notice = 'gone';
+      if (newest(rec)) { found = Object.assign(rec, { crash: kind !== '1' }); inSpare = true; setNote('1', at); }
+      else if (gone) setNote('2', upTo); // (and no more than that: another window may be writing it at this moment)
     }, e => {
       shut = true;
       if (kind === '1') notice = 'unread';
       Log.add('warn', `the spare store${kind === '1' ? ' with the last changes' : ''} could not be read: ${(e && e.message) || e}`);
       const answered = rec => {
         if (newest(rec)) notice = 'unread';
-        else if (kind !== '1') { shut = false; stamp = Math.max(time, rec ? rec.at : 0); }
+        else if (kind !== '1') { shut = false; stamp = Math.max(time, rec ? rec.at : 0); edits = Object.assign(editsIn(rec), edits); }
         if (kept === 'window' && !shut) save(); else went(kept);
       };
       const again = () => { later(10000).then(answered, again); };
@@ -355,19 +364,25 @@ window.Store = (() => {
     const s = normalize(JSON.parse(late.text));
     // As a rule nothing has been saved in the usual place since: the spare store simply holds the newer data.
     if (!d || d.settings.sampleUntouched || late.after === markOf(text || '')) return s;
-    // Otherwise (a second window, a version without a spare store in between, a crash that left an older text there) both
-    // may have changes: joined as a sync does. Settings carry no time: they come from the one that was changed last.
+    // Otherwise (a crash that left an older text there, a second window, a version without a spare store in between) both
+    // may have changes: joined as a sync does; an older text changes nothing that way. Settings carry no time: they come
+    // from the one that was changed last, with the saved Network views of the other one as well.
     const last = [...d.deleted.map(t => t.at), ...SYNC_COLLS.flatMap(coll => d[coll].map(r => r.updatedAt || 0))].reduce((a, b) => Math.max(a, b), 0);
-    return normalize(Object.assign(Sync.mergeDocs(s, d), { settings: (last > late.at ? d : s).settings }));
+    const views = d.settings.networkViews, settings = last <= late.at ? s.settings
+      : Object.assign(d.settings, { networkViews: views.concat(s.settings.networkViews.filter(v => !views.some(x => x.name === v.name))) });
+    return normalize(Object.assign(Sync.mergeDocs(s, d), { settings }));
   }
 
   function load() {
     const text = readKey(KEY), late = found;
-    let d = null, took = false;
+    let d = null, took = false; fromCopy = false;
     found = null; used = (text || '').length; known = text || ''; knownMark = null;
     try { if (text) d = normalize(JSON.parse(text)); } catch (e) { console.warn('Could not read saved data', e); }
     if (late) {
-      try { d = withSpare(d, text, late); took = true; Log.add('info', `took the last changes from the spare store (${Math.round(late.text.length / 1024)} KB)`); }
+      try {
+        d = withSpare(d, text, late); took = true; if (!late.crash) kept = 'spare';
+        Log.add('info', `${late.crash ? 'the storage was behind, as after a crash or a power cut: ' : ''}took the last changes from the spare store (${Math.round(late.text.length / 1024)} KB)`);
+      }
       catch (e) { Log.add('warn', 'could not make sense of the data in the spare store: ' + (e && e.message)); notice = 'unread'; shut = true; inSpare = false; }
     }
     if (!d) {
@@ -376,8 +391,7 @@ window.Store = (() => {
       save();
       return;
     }
-    S = d;
-    if (took) kept = 'spare';
+    S = d; fromCopy = took;
     if (took || used > ROOM * 0.8) save(true); // it may fit now: a version before 31.5 stored several times as much
   }
   function save(atStart = false) { // (at the start what does not fit is where it was found, and stays there)
@@ -389,33 +403,37 @@ window.Store = (() => {
       catch (e) { fits = false; if (!/quota/i.test(e.name + e.message)) refused = e.message || e.name; }
     }
     if (!fits) {
-      if (atStart) return;
+      if (atStart) { if (inSpare) kept = 'spare'; return; }
       if (shut) { went('window'); return; }
       inSpare = putting = true;
-      toSpare(text);
+      toSpare(text, knownMark || (knownMark = markOf(known)));
       setNote('1', stamp);
       return;
     }
-    if (inSpare) { // the first save that fits again
-      inSpare = putting = false;
-      toSpare(text);
-      setNote('2', stamp); // (after the data itself, never before it)
-    }
     known = text; knownMark = null;
+    // The same into the spare store, for after a crash. (Not when another window's data did not fit: its newest is there.)
+    if (!shut && (inSpare || note().kind !== '1')) {
+      inSpare = putting = false;
+      toSpare(text, '');
+      setNote('2', stamp); // (after the data itself, never before it)
+    } else if (!shut) setNote('1', note().time, 0); // (and that window's saves from before are not in the usual place any more)
     went('here');
   }
-  // Put a copy into the spare store; without a text: empty it. `after` in the copy tells which text it followed in the
-  // usual place: the one this window knew there. If another window has saved something there since, the next start sees
-  // that and joins the two. One run at a time; of several copies only the last one counts.
-  function toSpare(text) {
-    if (text) { stamp = Math.max(stamp + 1, Date.now()); if (!knownMark) knownMark = markOf(known); }
-    next = { rec: text ? { at: stamp, after: knownMark, edited, text } : null };
+  // Put a copy into the spare store. `after` tells which text it followed in the usual place, when it does not fit there:
+  // the one this window knew. If another window has saved something there since, the next start sees that and joins the
+  // two. One run at a time; of several copies only the last one counts.
+  function toSpare(text, after) {
+    stamp = Math.max(stamp + 1, note().time + 1, Date.now()); // (later than the copies of another window, too)
+    next = { at: stamp, after, edits, text };
     if (job) return;
     job = (async () => {
       let ok = false;
       while (next) {
-        const rec = next.rec; next = null;
-        ok = await within(spareDo('readwrite', s => (rec ? s.put(rec, 'data') : s.delete('data'))), 8000).then(() => true, e => { Log.add('warn', 'the spare store refused: ' + (e && (e.message || e.name))); return false; });
+        const rec = next; next = null;
+        ok = await within(spareDo('readwrite', s => s.put(rec, 'data')), 8000).then(() => true, e => {
+          if (putting || !refusedOnce) Log.add('warn', 'the spare store refused: ' + (e && (e.message || e.name)));
+          refusedOnce = true; return false;
+        });
       }
       job = null;
       if (putting) { putting = false; went(ok ? 'spare' : 'window'); } // (not so when a later save has found room in the usual place)
@@ -435,7 +453,12 @@ window.Store = (() => {
   const room = () => ({ used, max: ROOM, kept, busy: putting, refused, notice, shut });
   const settled = () => (putting ? job.then(settled) : Promise.resolve(kept));
   const noticeSeen = () => { notice = ''; went(kept); };
-  const lastEdit = at => { if (at) edited = Math.max(edited, at); return edited; };
+  // An edit in the marker editor is being saved: whatever was kept of it up to that time is in the data now. (The last
+  // hundred are enough: a crash brings back what is half an hour old, as a rule.)
+  function savedEdit(name, at) { edits = Object.fromEntries(Object.entries(edits).filter(([k]) => k !== name).concat([[name, Math.max(at, edits[name] || 0)]]).slice(-100)); }
+  // Is what was kept of an edit saved already? It can only be so when the data came from the spare store: after a crash the
+  // kept copy is then older than the data. Otherwise both lay in the same place, and what is kept there is not saved yet.
+  const wasSaved = (name, at) => fromCopy && at <= (edits[name] || 0);
   // The markers that take the most room: [{ id, size, lines }]; `lines` is what their borders and routes take of it.
   function biggest(n) {
     const len = v => (v ? JSON.stringify(v).length : 0);
@@ -1201,7 +1224,7 @@ window.Store = (() => {
   const syncCollections = () => SYNC_COLLS.slice();
 
   return {
-    ready, load, room, settled, noticeSeen, lastEdit, biggest, subscribe, notify, uid, otherNames, allNames, nameAt, nameLine, tagOf, displayName, matchesName, otherNamesShown, NAME_KINDS,
+    ready, load, room, settled, noticeSeen, savedEdit, wasSaved, biggest, subscribe, notify, uid, otherNames, allNames, nameAt, nameLine, tagOf, displayName, matchesName, otherNamesShown, NAME_KINDS,
     markers, categories, linkTypes, factTypes, links, sources, photos, relations, settings, marker, category, linkType, factType, link, source, photo, relation, linksOf, displayColor, displayIcon,
     setSettings, sourceLabel, markerSourceIds, sourceUseCount, photoUsers, addPhoto, updatePhoto, deletePhoto,
     refKey, parseRefKey, sameRef, factRef, slotOwner, refExists, slotValue, slotRange, isPinned, isUndetermined, derivedInfo, setPinned, setUndetermined, pinValue,

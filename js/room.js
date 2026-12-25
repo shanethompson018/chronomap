@@ -35,7 +35,7 @@ window.Room = (() => {
         h('button', { class: 'small', title: 'Put this away; it comes back when the storage is fuller', onclick: () => { setSeen(step); paint(); } }, '✕')],
       spare: () => [h('span', {}, h('strong', {}, no || 'The app\'s storage on this device is full.'), ' Your last changes are kept in a spare store on this device, so nothing is lost.'), exp(), what()],
       window: () => [h('span', {}, h('strong', {}, `NOT SAVED. ${no || 'There is no room left on this device.'}`), ' Your last changes are only in this window: do not close it.'), exp(), what()],
-      unread: () => [h('span', {}, h('strong', {}, 'Your last changes are not on the screen.'), ' They did not fit in the app\'s storage and are in the spare store on this device, which does not answer now. Open the app again before you change anything.'), again()],
+      unread: () => [h('span', {}, h('strong', {}, 'Your last changes are not on the screen.'), ' They are in the spare store on this device, which does not answer now. Open the app again before you change anything.'), again()],
       both: () => [h('span', {}, h('strong', {}, 'NOT SAVED.'), ' What you changed just now is only in this window. What you changed before that is not on the screen: it is in the spare store on this device, which does not answer now. Write down what you changed just now, open the app again, and enter it once more.'), again(), what()],
       gone: () => [h('span', {}, h('strong', {}, 'Your last changes may be missing.'), ' They did not fit in the app\'s storage, and the app was closed before they could be kept elsewhere. Please look at what you entered last.'),
         h('button', { class: 'small', onclick: Store.noticeSeen }, 'OK')],

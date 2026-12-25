@@ -25,7 +25,7 @@ window.Photos = (() => {
   }
   function txOnce(mode, fn) {
     return new Promise((res, rej) => {
-      const t = db.transaction(STORE, mode);
+      const t = db.transaction(STORE, mode, { durability: 'strict' }); // on the disk before the marker that shows it is saved (31.7)
       const req = fn(t.objectStore(STORE));
       t.oncomplete = () => res(req ? req.result : undefined);
       // (every failure ends in an abort, and only then does the transaction say which error it was)
