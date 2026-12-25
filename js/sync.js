@@ -17,22 +17,13 @@ window.Sync = (() => {
   let running = false, dirty = false, timer = null;
   let runStarted = 0, runNo = 0;          // when the current run began, and which run it is
   const RESUME_AFTER = 5 * 60 * 1000;     // back on screen: sync only if the last one was longer ago than this
-  // the same text for the same content whatever order the keys were written in (to tell "nothing changed" reliably)
-  const stable = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, key) => { o[key] = x[key]; return o; }, {}) : x));
-  // ...of the shared part of a document only (a document read back from Drive also carries things that do not sync)
-  // The order of the records in a list does not count either (26.5): each device keeps its own order (records
-  // from elsewhere go to the end, an import moves some), and two devices holding the same records in a different
-  // order would otherwise each rewrite the Drive file at every sync. The order inside a record still counts.
-  // Both documents come from Store without what the app works out (31.5), so a Drive file from a version that still
-  // wrote it is not rewritten for that alone.
-  const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  const sharedKey = doc => stable(['version', 'deleted', ...Store.syncCollections()].reduce((o, k) => {
-    const v = doc[k];
-    o[k] = !Array.isArray(v) ? v
-      : k === 'deleted' ? v.slice().sort((a, b) => byText(`${a.coll}:${a.id}:${a.at}`, `${b.coll}:${b.id}:${b.at}`))
-        : v.slice().sort((a, b) => byText(String(a.id), String(b.id)));
-    return o;
-  }, {}));
+  // One text for the shared part of a document, to tell "nothing changed" reliably. Only what somebody entered counts:
+  // not the order of the keys, nor empty boxes, nor what the app works out (31.5, 31.10), so the Drive file is not
+  // rewritten for that alone. The order of the records in a list does not count either (26.5): each device keeps its own
+  // order (records from elsewhere go to the end, an import moves some). The order inside a record still counts.
+  const texts = new WeakMap(); // (each record of a sync is needed several times; none of them is changed on the way)
+  const textOf = r => { let t = texts.get(r); if (t === undefined) texts.set(r, t = Store.enteredText(r)); return t; };
+  const sharedKey = doc => [doc.version, ...['deleted', ...Store.syncCollections()].map(k => k + '\n' + (doc[k] || []).map(textOf).sort().join('\n'))].join('\n');
   let status = { state: 'off', text: 'Sync off' }, lastError = null;
 
   const cfg = () => window.ChronoConfig || {};
@@ -201,14 +192,23 @@ window.Sync = (() => {
 
   // ---------- merge ----------
   // Newest version of each record wins; a tombstone newer than the record removes it.
-  function mergeDocs(local, remote) {
+  // Two copies of the same age can still differ (31.10): a device takes out what points to a marker that is not there, and
+  // a reckoned date replaces typed limits, both without a new time stamp. Then the fuller copy wins, on every device the
+  // same one; with "local wins" each device kept its own for ever and wrote the Drive file at every sync.
+  // `firstWins`: `remote` is an older state of the same device (Store, after a crash), so `local` is right as it is.
+  function mergeDocs(local, remote, firstWins = false) {
+    const wins = (a, b) => { // a over b?
+      const d = (a.updatedAt || 0) - (b.updatedAt || 0); if (d || firstWins) return d > 0;
+      const x = textOf(a), y = textOf(b); return x.length !== y.length ? x.length > y.length : x > y;
+    };
     const colls = Store.syncCollections();
     const out = { version: Math.max(local.version || 0, remote.version || 0) };
     const tomb = new Map();
     [...(local.deleted || []), ...(remote.deleted || [])].forEach(t => {
       if (!t || !t.coll || !t.id) return;
       const k = t.coll + ':' + t.id;
-      if (!tomb.has(k) || tomb.get(k).at < t.at) tomb.set(k, t);
+      const u = tomb.get(k);
+      if (!u || u.at < t.at || (u.at === t.at && t.back && !u.back)) tomb.set(k, t);
     });
     // A removed fact, or a removed place along a journey, has a record of its own (coll 'facts', 26.2). It is
     // taken out of whichever copy of its marker wins, so an older copy that wins for another reason cannot bring
@@ -227,7 +227,7 @@ window.Sync = (() => {
     for (const coll of colls) {
       const byId = new Map();
       (local[coll] || []).forEach(r => byId.set(r.id, r));
-      (remote[coll] || []).forEach(r => { const l = byId.get(r.id); if (!l || (r.updatedAt || 0) > (l.updatedAt || 0)) byId.set(r.id, r); });
+      (remote[coll] || []).forEach(r => { const l = byId.get(r.id); if (!l || wins(r, l)) byId.set(r.id, r); });
       out[coll] = [...byId.values()].filter(r => { const t = tomb.get(coll + ':' + r.id); return !(t && t.at > (r.updatedAt || 0)); });
       if (coll === 'markers') out[coll] = out[coll].map(withoutGoneFacts);
     }
@@ -272,7 +272,9 @@ window.Sync = (() => {
       // Only when the merge really changes this device's data is it put in place (that saves everything and
       // redraws every view). A sync that finds nothing new leaves the screen and the storage alone.
       const localKey = sharedKey(local);
-      const changedHere = sharedKey(merged) !== localKey;
+      let changedHere = sharedKey(merged) !== localKey;
+      // (The copy from Drive can still name a marker that was deleted here: without that it may be what is here already.)
+      if (changedHere) { merged = Store.normalizeDoc(merged); changedHere = sharedKey(merged) !== localKey; }
       if (changedHere) Store.replaceSyncDoc(merged);
       Store.setSetting('sampleUntouched', false);
       const finalDoc = changedHere ? Store.exportSyncDoc() : local;

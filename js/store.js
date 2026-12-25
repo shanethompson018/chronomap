@@ -370,7 +370,7 @@ window.Store = (() => {
     const last = [...d.deleted.map(t => t.at), ...SYNC_COLLS.flatMap(coll => d[coll].map(r => r.updatedAt || 0))].reduce((a, b) => Math.max(a, b), 0);
     const views = d.settings.networkViews, settings = last <= late.at ? s.settings
       : Object.assign(d.settings, { networkViews: views.concat(s.settings.networkViews.filter(v => !views.some(x => x.name === v.name))) });
-    return normalize(Object.assign(Sync.mergeDocs(s, d), { settings }));
+    return normalize(Object.assign(Sync.mergeDocs(s, d, true), { settings }));
   }
 
   function load() {
@@ -1099,6 +1099,14 @@ window.Store = (() => {
   };
   const plainText = (v, all) => JSON.stringify(plain(v, all));
   const alike = (a, b) => plainText(a) === plainText(b);
+  // What somebody entered in a record, as such a text (31.10): the dates that time gaps have worked out are left out too.
+  // They are written into the marker without a new time stamp (26.1), so two devices can hold them differently for a while.
+  function enteredText(r) {
+    const theirs = s => !!(r.derived || {})[s] && !(r.pinned || []).includes(s) && !(r.undetermined || []).includes(s);
+    const bare = f => Object.assign({}, f, theirs('fact:' + f.id) ? { date: '', dateMin: '', dateMax: '' } : null,
+      theirs(`fact:${f.id}:end`) ? { dateEnd: '', dateEndMin: '', dateEndMax: '' } : null, f.stops ? { stops: f.stops.map(bare) } : null);
+    return plainText(r.derived ? Object.assign({}, r, { derived: null, facts: (r.facts || []).map(bare) }) : r);
+  }
   // How the parts go together. `sets`: boxes that only mean something together, taken from one side whole. `lists`:
   // things told apart by a name of their own, each kept, added or dropped by itself. `named`: boxes with a name, each
   // by itself (a field goes with its source and its grade). Any other part is one value. A new part of a marker or a
@@ -1259,6 +1267,6 @@ window.Store = (() => {
     addCategory, updateCategory, deleteCategory, addLinkType, updateLinkType, deleteLinkType,
     addSource, updateSource, deleteSource, setSetting,
     exportJSON, importJSON, resetToSample, clearAll,
-    exportSyncDoc, replaceSyncDoc, isApplyingSync, syncCollections, normalizeDoc, RELIABILITY, CONFIDENCE,
+    exportSyncDoc, replaceSyncDoc, isApplyingSync, syncCollections, normalizeDoc, enteredText, RELIABILITY, CONFIDENCE,
   };
 })();
