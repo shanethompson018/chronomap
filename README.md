@@ -36,13 +36,18 @@ open copies of the app show a "Reload" notice.
 * Everything is saved automatically in the browser you use. Use **Data → Export JSON** to keep a backup,
   move to another computer, or share a dataset. **Import JSON** brings it back. An import counts as a
   change made now: with sync on, everything the file holds also replaces the same items on your other
-  devices at the next sync, even where they were changed after the file was made.
+  devices at the next sync, even where they were changed after the file was made. With *Merge*, what the file holds
+  takes the place of the same items here, and everything else stays as it is, your fact types and tie types too. If the
+  marker you are editing has unsaved changes, the app asks before it imports.
 * **Room.** On each device there is room for about 4,600 KB of data; images are kept elsewhere and do not count. Only
   what you entered is stored; what the app can work out from it, it works out again when it opens. Library → Backup says
   how much room your data takes. From 80% on, a line above the tabs says so too. When it is full you can go on working:
   instead of "Saved" the app says "Kept in the spare store", a second place on the same device from which your changes
   are put back when the app opens. *What can I do?* in that line shows which markers take the most room and how to make
   some. Only when that place is full too does it say NOT SAVED: then press *Export*, and do not close the window.
+* **After a crash or a power cut** everything you had saved is there, as long as the disk of the device is not full.
+  Chrome itself puts saves on the disk only minutes later, so the app also puts each one into the spare store, where it
+  is safe at once.
 * It opens with a sample dataset (the American founding era). Replace it any time with
   **Data → Clear everything** or **Load sample data**.
 
@@ -55,7 +60,8 @@ in your Drive with `chronomap-data.json` and a `photos` folder. From then on:
 * changes sync a few seconds after you make them, when the app opens, when it comes back to the
   foreground, and whenever you press the button;
 * each marker, tie, category, source and photo is merged separately: the newest version wins, so edits
-  to different things on two devices both survive, and a deletion on one device is not undone by the other;
+  to different things on two devices both survive, and a deletion on one device is not undone by the other.
+  A change counts as newer than what it changes, even if the clock of that device is wrong;
 * a fact you remove from a marker, a place you take off a journey, and the time gaps that went with
   them stay removed on every device, even if the other device still held the older marker. Dates the
   app works out by itself never count as a change of yours;
@@ -101,6 +107,8 @@ The Google side lives in a Google Cloud project owned by the same account; its c
   the map (Place on map, Move pin, Draw, Edit border, the 🎯 buttons) the editor steps aside with your
   work kept and returns by itself when the step ends. **Minimise** does the same by hand, and a
   *Back to editing* button brings you back. The box you are typing in stays above the keyboard.
+* **What you draw goes to the marker and the fact you started it from**, whatever you do in between. If you open
+  another marker, or close the editor, while you are still drawing or moving a pin, the app asks first.
 * **Placing on top of what is there.** While you place a point, draw a route or an area, or move a pin
   or a corner, the pins, routes and areas already on the map let your click through, so the new one can
   go exactly where another already is. Their information bubbles open again when the step ends.

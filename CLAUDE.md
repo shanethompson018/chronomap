@@ -53,9 +53,11 @@ https://shanethompson018.github.io/chronomap/ (GitHub Pages, branch `main`, publ
 - Layout classes on `body`, set in `js/app.js` `fitLayout`: `compact` (narrow), `ed-side` (PC: editor is a
   right-hand drawer; otherwise it is a full-screen view), `eink`.
 - Data lives in localStorage `chronomap.v1`, images in IndexedDB. Ties between markers, locations, begins/ends
-  and mirrored facts are **derived** by `Facts.derive` on every change and are never stored or synced. Data that no
-  longer fits in localStorage goes into a spare store (IndexedDB `chronomap-spare`); so a message that something was
-  saved goes through `Room.say`, never straight to `UI.toast`.
+  and mirrored facts are **derived** by `Facts.derive` on every change and are never stored or synced. Every save also
+  goes into a spare store (IndexedDB `chronomap-spare`), for after a crash, and data that no longer fits in localStorage
+  is only there; so a message that something was saved goes through `Room.say`, never straight to `UI.toast`.
+- In a sync the later `updatedAt` wins. Every change and deletion of a record gets its time from `touch` / `tombstone` in
+  `js/store.js`, never from `Date.now()`.
 - Basemaps are Esri and OpenTopoMap only. Never add the OpenStreetMap tile server (it blocks the app).
 - Words used on screen: Marker, Fact, Fact type, Tie, Tie type, Time gap, Limit, Location, Begins / Ends,
   Anchor / Reckoned, Library, Images. Keep to them.

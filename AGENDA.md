@@ -11,8 +11,12 @@ cross items off as they land. We go through it one item at a time.
   2026** (version 17:57); not checked on the Boox. **31.3 and 31.4** (a false conflict where two facts can begin a
   marker, and three small faults) are on the list and not planned yet; none of them can lose data. **31.5 (the
   storage fills up too fast, and "Saved" is said when it is full) built 24 Dec 2026** (version 21:24); not checked on
-  the Boox. The rest of the report waits for him; its own order is at the top of the report, and questions D1 to D7
-  need his answers.
+  the Boox. **31.6 to 31.11** (six faults noticed while building 31.5: a border in the wrong marker, saves missing after
+  a crash, an import that drops an unsaved edit or resets fact types, two devices that never agree, a clock set back)
+  **built 25 Dec 2026** (version 00:42); not checked on the Boox. For 31.10 and 31.11 both devices must have opened the new
+  version. What was noticed on the way stands at the end of 31.11; the tie type that he renames and that comes back is most
+  worth doing first. The rest of the report waits for him; its own order is at the top of the report, and questions D1 to
+  D7 need his answers.
 - **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
   error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
   the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are built
@@ -2458,7 +2462,8 @@ repair should be the facts lost when he saves after a sync, he said: "Yes, start
     room, or work with the spare store for as long as he likes.
   * Drawn lines are stored corner by corner, as he drew them. "What can I do?" says how to make one lighter.
   * Two windows of the app open at the same time still overwrite each other (C6 in the report).
-  * After a crash or a power cut the last saves can be missing, as before: Chrome keeps them in memory first. Measured:
+  * After a crash or a power cut the last saves can be missing, as before (repaired since: 31.7): Chrome keeps them in
+    memory first. Measured:
     with 150 KB of data a save was on the disk after 50 seconds, with 1,500 KB not even after 7 minutes. Less data
     helps here too. Closing the app or the window in the ordinary way loses nothing.
   * **If 31.5 is ever taken back while the data does not fit:** first Library → Backup → Export JSON with "include
@@ -2507,7 +2512,8 @@ repair should be the facts lost when he saves after a sync, he said: "Yes, start
 
   Not checked on the Boox, with real Google sign-in, or with his own data.
 
-  **Noticed on the way, not repaired** (the same in the version before, except the last):
+  **Noticed on the way** (the same in the version before, except the last). The first six are repaired since: 31.6 to
+  31.11 below.
   * **A border can land in the wrong marker:** Edit border at marker A, then the pencil at marker B in Library →
     Markers, then Done on the map and Save: B now has A's border, and nothing was said. A few lines to repair.
   * The saves that are missing after a crash (above). A copy of every save in the spare store would cure it.
@@ -2520,3 +2526,204 @@ repair should be the facts lost when he saves after a sync, he said: "Yes, start
     later time wins.
   * For C3: if the spare store answers but its data makes no sense, the bar says "Open the app again" at every opening,
     and that does not help then.
+
+**31.6 to 31.11: the faults noticed while building 31.5.** Told about them at the end of 31.5 (the report has
+two of them: 31.6 is A2 and A3, 31.8 is the first half of C11), he said: "Go ahead and fix them" (24 Dec 2026). Six
+items, one commit each, released together as version 2026-12-25 00:42. All of these faults are in the versions
+before as well.
+The plans below were told to him in the chat, those of 31.6 and 31.7 only when these two were already built.
+
+- [x] **31.6 A drawing lands in the marker it was started from.**
+  **What is wrong.** A step on the map (a place, a border, a route, a stop of a journey) and the dialog "Firm / rough
+  edges" end by writing into "fact number 2 of the marker that is open", and by then that can be another one:
+  * Edit border at marker A, then the pencil at marker B in Library → Markers, then Done on the map and Save: B has A's
+    border. Nothing was asked or said, and a sync takes it to the other device.
+  * "Change border here" at marker B while marker A has unsaved changes. The app asks "Discard them?". After "no" the new
+    border of B is put into A.
+  * On the PC the form stays beside the map. A fact added above or removed there during the step moves the numbers.
+
+  **31.6 as planned:**
+  * A drawing goes to the marker and the fact it was started from, whatever has happened in the form meanwhile. If that
+    fact is gone, the app says so and changes nothing.
+  * When he opens another marker, or closes the editor, in the middle of a drawing, the app asks first: "You are still
+    drawing for "A" on the map. Stop and lose what you have drawn?" After "no" he is back at the map with his drawing.
+    Where nothing has been drawn yet, the step just ends.
+  * "Change border here" does nothing after a "no".
+
+  **31.6 as built:** as planned, and:
+  * The same for a pin that is moved, a stop of a journey, an outline filled or traced from a picture, and the pictures
+    chosen for a marker.
+  * The dialog "Firm / rough edges" asks in the same way: "You are still marking the edges for "A" ...". So does a pin that
+    is no longer where it was: "You are still moving a pin for "A" on the map. Stop and lose the pin's new place?" On the
+    tablet Back asks in these cases too.
+  * A drawing for a marker that goes away by itself (deleted on the other device, or an import) ends with it.
+  * "What can I do?" no longer says "Finish or cancel the step on the map first". Open asks there as everywhere.
+
+- [x] **31.7 What was saved is still there after a crash or a power cut.**
+  **What is wrong.** Chrome keeps the app's storage in memory and puts it on the disk a while later. Shown on the test
+  copy: twelve new markers and a Save, the computer "stops" 20 seconds later, and all of them are gone. Everything had
+  said "Saved".
+
+  **31.7 as planned:**
+  * Every save goes into the spare store of 31.5 as well. That one is on the disk at once.
+  * After a crash the next opening finds the newer data there and puts it back by itself. He sees nothing of it; the
+    problems log says so.
+  * A picture is put on the disk at once too, so that a marker does not come back without it.
+
+  **31.7 as built:** as planned, and:
+  * A save takes one to four thousandths of a second longer. The second copy is usually on the disk 2 to 80 thousandths of
+    a second after it (the longest, with 4 MB of data: a third of a second). It is one copy, always the last one, so it
+    does not grow with the number of saves.
+  * The copy that 31.5 kept for a day is no longer needed: there is always one now.
+  * Words that were saved since are not offered as "unsaved" after a crash. (The review found that they could be, after a
+    restart in between: half a text, over the whole one.) To tell the two apart each edit has a name of its own now, and
+    every save notes which edit it was. This took three attempts. The first went by the time, and the review found that it
+    lost words: with two windows open, what waited in one counted as saved when something was saved in the other. The
+    second gave the same edit one name in both windows; a random test with two windows showed that this can lose words too.
+  * An edit that he closed without saving can be offered once more after a crash. Better that than one lost.
+  * With two windows open and more data than fits, what one window had saved was left aside for good when the other one
+    was opened or saved at the wrong moment. That was so in the version before; the review found it, and it is repaired.
+  * **What it does not cover:** words being typed and not saved yet. After a crash the last minute or so of them can be
+    missing, as before. And when the disk of the device is so full that the spare store takes nothing, the last saves can
+    be missing after a crash, as before. The problems log then says that the spare store refused.
+  * After a crash half a text can, in rare cases, still be offered over the whole one that was saved since: when the page
+    was loaded anew in the same moment as that Save, or when he had dropped an edit and typed it anew. Both texts are
+    shown then, but the message calls the saved one "on the other device"; Close keeps it. Only when the spare store is
+    silent as well for more than 3 seconds at that opening, and he presses Save on the half before the bar says "Open
+    again", the whole text is lost without a word. In the version before, the crash itself took it.
+  * One gap stays from 31.5, and it needs three things at once: a crash, a spare store that does not answer at the next
+    opening, and a change made all the same in that session, without looking at the bar that says "Your last changes are
+    not on the screen". Then a saved Network view can be lost; and, if the clock was set back as well, the change of a
+    marker.
+
+- [x] **31.8 An import and "Load sample data" ask before they drop an unsaved edit.**
+  **What is wrong.** Both close the marker that is being edited, and what was typed and not saved is gone without a word.
+
+  **31.8 as planned:**
+  * Before an import he is asked: ""A" has unsaved changes, and importing now would lose them. Import anyway?" "Replace
+    everything", "Load sample data" and "Clear everything" ask a question already; it says it in one sentence more.
+  * After "no" nothing has happened, and the marker is still open as it was.
+
+  **31.8 as built:** as planned, with these words: "Importing now would lose the unsaved changes to "A". Import anyway?",
+  and at the other three "It would also lose the unsaved changes to "A"." The same for a drawing that is not finished
+  ("what you have drawn for "A" on the map"). The file is read first, so one that is no good is told before any question,
+  and after "no" the same file can be chosen again.
+
+- [x] **31.9 An import leaves alone what the file does not hold.**
+  **What is wrong.** Library → Backup → Import with "Merge", from a file without fact types: the built-in fact types that
+  he changed are back as they came with the app, and those he deleted are there again, on every device after a sync. The
+  app's own files always hold the fact types; a file from elsewhere, or a very old one, may not.
+
+  **31.9 as planned:**
+  * Of the built-in fact types and tie types, "Merge" takes in only those that are in the file, or that a fact in the
+    file needs and he does not have.
+  * "Replace everything" stays as it is: it makes the data what the file is.
+
+  **31.9 as built:** as planned, and one thing more that was wrong: every import, also of the app's own files, marked the
+  built-in types that were not in the file as "changed now". At the next sync they won over a fact type he had changed on
+  the other device. Now only what the file holds counts as changed. And three that the review found:
+  * A file also carries a list of what was deleted where it comes from. "Merge" took that list over, and the next sync
+    removed what he had of it: a marker of the sample data that he uses, a category, a fact type (his facts of that type
+    became Notes). Nothing was said. Now the list counts only for what he does not have. What he deletes on his other
+    device still goes; that comes with the sync.
+  * A file from before there were facts (before 19 Oct 2026) still becomes "Had child", "Married" and so on, also where he
+    has renamed these.
+  * After "Clear everything" there are no fact types at all (C10 in the report). Then "Merge" brings all types of the app
+    back, not only those that the file needs.
+
+- [x] **31.10 Two devices come to the same data, and the Drive file is left in peace.**
+  **What is wrong.** Two devices can hold the same version of a marker (the same time of the last change) that is not the
+  same. Then each keeps its own, for ever, and each writes the Drive file again at every sync. It takes a rare order of
+  events (10 of 2,400 made-up stories), but it is more than wasted writing: the devices go on showing different things.
+  * The father of a marker was deleted on one device and changed on the other, so he comes back. In between, the first
+    device had taken him out of his child's Born, and there he stays out.
+  * A time gap worked out a date where he had typed "not after 1068 BC". The time gap goes, and on that device his "not
+    after" is gone with it.
+  * Limits that contradict each other: the earliest and latest dates the app works out from them can change from one
+    calculation to the next, and the file is written again only for that.
+
+  **31.10 as planned:**
+  * Of two copies that are equally old, both devices take the fuller one. Nothing that somebody entered is lost that way.
+  * What the app works out itself (reckoned dates, earliest and latest dates) no longer counts as a difference.
+
+  **31.10 as built:** as planned, and:
+  * What comes back that way: a reference to a marker, once that marker is there again, and a typed date or limit that a
+    time gap had replaced, once the time gap is gone.
+  * In rare cases two devices with the same entries still show different earliest and latest dates, nearly always where
+    limits contradict each other (see "noticed" below). That was so before; it no longer makes them write.
+  * The comparing takes half the time it did (4 MB of data: 10 thousandths of a second instead of 21 with long notes, 44
+    instead of 118 with many borders).
+  * With one device still on the version before, it is no worse than it was; it holds when both have this one.
+
+- [x] **31.11 A change counts as later than what it changes, whatever the clock says.**
+  **What is wrong.** In a sync the later time wins. If the clock of a device is set back, or another device's clock was
+  ahead, a new change can carry an earlier time than what it replaces, and the next sync undoes it. The same with a
+  deleted marker (it comes back) and with an import.
+
+  **31.11 as planned:**
+  * A change, a deletion and an import always get a later time than what they change.
+  * Both devices need the new version for this to hold on both.
+
+  **31.11 as built:** as planned, and:
+  * A new marker that comes back into the editor after a crash can have reached Drive before, and have been deleted on the
+    other device since. Saved again, it stays, with all of its facts.
+  * What the app cannot know: if one device has not heard of the other's change yet and its clock is behind, its own later
+    change can still lose at the next sync.
+
+  **31.6 to 31.11 tested** with made-up `T-` records in a real Chrome, on the localhost copy and on pages of their own,
+  away from his data and from the live site:
+  * **Each of the six by itself**, and the same steps in the version before, to see that the check notices the fault. At
+    PC size and at 930 × 1240 with E-ink: every kind of step on the map, with another marker opened, the fact removed or
+    the marker deleted in between (86 checks); import, sample data and "Clear everything" over an unsaved edit (28).
+    Imports of a file without types, with a list of deletions, from before there were facts, and after "Clear
+    everything" (38).
+  * **Crashes.** The browser stopped hard 1 second and 20 seconds after "Saved": all of twelve new markers are there,
+    with the version before none. An old unsaved edit beside newer data, with one window and with two: 19 different
+    orders of typing, saving, closing, restarting and crashing, and 2,100 random steps in two windows.
+  * **Two devices over a pretend Drive:** in none of 6,000 made-up stories did they go on writing the Drive file; two
+    devices of the version before did in 17 of 3,300, one of each in about as many.
+  * **Clocks that jump**, by up to a month: in none of 5,600 made-up stories was a change lost to an older one; the
+    version before lost one in 278 of 300.
+  * **Everything that was checked for 31.5 once more** on the finished version, about 600 checks in all: the storage
+    really full, a slow, silent or failing spare store, two windows, both versions taking turns on one storage (750
+    changes), 550 random steps with crashes in between, 24,000 stories in a pretend browser, nearly half of them with a
+    disk that takes nothing for part of the time. After every restart the newest data that had been kept was there. The
+    one gap known from 31.5 (above) is the same. 10,000 made-up sets of data opened in the version before and in this
+    one: no difference.
+  * **Two windows and more data than fits**, 24,400 stories in a pretend browser: they still overwrite each other (C6),
+    as often as in the version before (6,253 stories against 6,247).
+  * **An independent review, in two rounds.** The first found seven faults in the new parts, all repaired, each with a
+    check of its own: the list of deletions in an imported file; an old edit offered after a crash with a restart in
+    between; a moved pin or a filled outline lost without a question; a file from before there were facts, with renamed
+    types; two windows and what waits unsaved in each; "Merge" after "Clear everything"; a question about edges nobody
+    had touched. Random tests found two more, repaired too: the same unsaved edit in two windows, and a Network view
+    that he had removed and that came back when the disk was full. The second round, after all that, found no reason to
+    hold the release. One point of it is repaired (two windows and a full storage); the others are the rare cases told
+    under 31.7 and below.
+  * Left as it is on purpose: a file from before there were facts shows no tie where he deleted the tie type "Parent of"
+    or replaced the role in "Married"; and a time in the future, in a file from a device whose clock is ahead, is kept.
+  * No errors in the console.
+  Not checked on the Boox, with real Google sign-in, with his own data, or with a real power cut.
+
+  **Taking one of them back:** 31.8, 31.10 and 31.11 by themselves. The others share lines with a later one, which has to
+  go first: 31.8 before 31.6, 31.11 before 31.9, 31.11 and 31.10 before 31.7. Tried on a copy: the app starts and works in
+  each of these states.
+
+  **Noticed on the way, not repaired** (the same in the versions before):
+  * **A tie type that comes with the app and that he renames** (Library → Tie types) stands there twice after the next
+    start, under his name and under the old one. After a sync only the old name is left, on both devices. The one most
+    worth doing first.
+  * A tie type of the sample data that he deletes ("Signed by") is back after the next start.
+  * A file made elsewhere loses, at an import, what points to a source, a category or a marker that the file itself does
+    not hold, also when he has it.
+  * In 3 of 1,000 made-up sets of data the earliest and latest dates never settle: they go back and forth at every
+    calculation. In nearly all of these sets limits contradict each other (compare 31.3).
+  * A drawing on the map can still be lost in two ways. With unsaved changes at another marker, + Area, all the corners,
+    Finish, and then "no" to "Discard them?" drops the drawing (A4 in the report). And another drawing tool, pressed on
+    the map in the middle of a drawing, drops it without a question.
+  * A marker that is open with unsaved changes while the other device deletes it is closed with a message, and the
+    changes are gone (the second half of C11).
+  * For C6 (two windows): words typed in one window and not saved are not offered at the next start when the other
+    window, with nothing open in the editor, is closed after it.
+  * For C3: since 31.7 the spare store always holds the last save. But a start that cannot read the data puts the sample
+    data into both places, so the good copy has to be read before anything is written.
