@@ -482,20 +482,22 @@ window.DataTab = (() => {
     const screenLine = h('p', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, `This screen: ${window.innerWidth} × ${window.innerHeight}, pixel ratio ${(+window.devicePixelRatio || 1).toFixed(2)}, size ${Math.round(App.size() * 100)}%, E-ink mode ${App.isEink() ? 'on' : 'off'}`);
     const mode = UI.select([['merge', 'Merge into current data (update matching ids)'], ['replace', 'Replace everything']], 'merge');
     const file = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' } });
+    const lostToo = () => (Editor.unsaved() ? ` It would also lose ${Editor.unsaved()}.` : ''); // (31.8)
     file.addEventListener('change', () => {
       const f = file.files[0]; if (!f) return;
       const reader = new FileReader();
       reader.onload = async () => {
         try {
-          if (mode.value === 'replace' && !confirm('Replace ALL current data with the file? This cannot be undone.')) return;
-          const parsed = JSON.parse(reader.result);
+          const parsed = JSON.parse(reader.result), ask = mode.value === 'replace' ? 'Replace ALL current data with the file? This cannot be undone.' + lostToo()
+            : Editor.unsaved() ? `Importing now would lose ${Editor.unsaved()}. Import anyway?` : '';
+          if (ask && !confirm(ask)) return;
           const r = Store.importJSON(reader.result, mode.value);
           const n = await Photos.importAll(parsed.photoData);
           const did = `Imported ${r.markers} markers, ${r.links} ties and ${n} photo(s)`, sent = (parsed.photoData || []).length;
           Room.say(did, did + '.');
           if (n < sent) UI.toast(`${sent - n} photo(s) from the file could not be stored on this device`, 'error');
         } catch (e) { UI.toast('Import failed: ' + e.message, 'error'); }
-        file.value = '';
+        finally { file.value = ''; } // (so that the same file can be chosen again)
       };
       reader.readAsText(f);
     });
@@ -515,8 +517,8 @@ window.DataTab = (() => {
         exportBtn, h('label', { style: { display: 'flex', gap: '4px', alignItems: 'center' } }, withPhotos, ' include photos'),
         h('button', { onclick: () => file.click() }, '⬆ Import JSON'), mode, file,
         h('span', { class: 'spacer' }),
-        h('button', { onclick: () => { if (confirm('Load the sample dataset? This replaces your current data (export first if you want to keep it).')) Store.resetToSample(); } }, 'Load sample data'),
-        h('button', { class: 'danger', onclick: () => { if (confirm('Delete ALL markers, ties, categories and link types?') && confirm('Really delete everything? Export first if unsure.')) Store.clearAll(); } }, 'Clear everything')),
+        h('button', { onclick: () => { if (confirm('Load the sample dataset? This replaces your current data (export first if you want to keep it).' + lostToo())) Store.resetToSample(); } }, 'Load sample data'),
+        h('button', { class: 'danger', onclick: () => { if (confirm('Delete ALL markers, ties, categories and link types?' + lostToo()) && confirm('Really delete everything? Export first if unsure.')) Store.clearAll(); } }, 'Clear everything')),
       h('p', { class: 'hint' }, 'An import counts as a change made now. With sync on, everything the file holds also replaces the same items on your other devices at the next sync, even where they were changed after the file was made.'),
       Room.matters() ? h('div', {}, h('h2', { style: { marginTop: '22px' } }, 'Room for your data'), Room.info()) : null);
   }

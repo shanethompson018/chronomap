@@ -354,6 +354,11 @@ window.Editor = (() => {
     if (stepOn() && step.work() && !confirm(`You are still ${step.doing} for "${draft && draft.name || 'the marker being edited'}" on the map. Stop and lose ${step.work()}?`)) return false;
     endStep(); return true;
   }
+  // What an import would lose here, in words (31.8); '' when nothing. (An import closes the editor: see Store.subscribe.)
+  function unsaved() {
+    const name = `"${draft && draft.name || 'the marker being edited'}"`;
+    return isDirty() ? `the unsaved changes to ${name}` : stepOn() && step.work() ? `${step.work()} for ${name} on the map` : '';
+  }
   // The editor is closed, whatever closed it.
   function leave() { draft = null; id = null; isNew = false; drawer.classList.add('hidden'); endStep(); }
 
@@ -1189,5 +1194,5 @@ window.Editor = (() => {
     return out;
   }
 
-  return { init, open, openNew, cancel, isOpen, isParked: () => !!draft && parked, changeBorderHere, park, unpark, resume };
+  return { init, open, openNew, cancel, isOpen, unsaved, isParked: () => !!draft && parked, changeBorderHere, park, unpark, resume };
 })();
