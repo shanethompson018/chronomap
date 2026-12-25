@@ -49,9 +49,8 @@ window.Family = (() => {
   function select(id) { selectedId = id; draw(); }
 
   // ---------- family relations from the ties ----------
-  function typeIds(name) { return new Set(Store.linkTypes().filter(t => t.name.trim().toLowerCase() === name).map(t => t.id)); }
   function rel() {
-    const P = typeIds('parent of'), S = typeIds('spouse of');
+    const P = Store.tieIds('Parent of'), S = Store.tieIds('Spouse of');
     const parents = new Map(), children = new Map(), spouses = new Map(), wed = new Map();
     const push = (map, k, v) => { if (!map.has(k)) map.set(k, []); if (!map.get(k).includes(v)) map.get(k).push(v); };
     const pair = (a, b) => (a < b ? a + '|' + b : b + '|' + a);

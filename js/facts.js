@@ -30,6 +30,15 @@ window.Facts = (() => {
     'Sibling of': { directed: false, color: '#f39c12' },
     'Half-sibling of': { directed: false, color: '#f8c471' },
   };
+  // They are known by their id, so he can call them what he likes (31.12). The first id is the app's own, the second the
+  // one the same type has in the sample data (js/sample.js), with which most data began.
+  const TIE_IDS = {
+    'Parent of': ['lt_parent_of', 'lt_parent'], 'Spouse of': ['lt_spouse_of', 'lt_spouse'], 'Founded by': ['lt_founded_by'], 'Ruled by': ['lt_ruled_by', 'lt_ruled'],
+    'Signed by': ['lt_signed_by', 'lt_signed'], 'Written by': ['lt_written_by'], 'Present at': ['lt_present_at', 'lt_present'], 'Member of': ['lt_member_of', 'lt_member'],
+    'Sibling of': ['lt_sibling_of'], 'Half-sibling of': ['lt_half_sibling_of'],
+  };
+  const otherTie = id => (Object.values(TIE_IDS).find(l => l.includes(id)) || []).find(x => x !== id); // the other id of the same type, if it has two
+  const newTie = name => Object.assign({ id: TIE_IDS[name][0], name, color: '#999999', directed: false, fromLabel: '', toLabel: '', topSide: 'from', updatedAt: 0 }, TIE_DEFAULTS[name]);
   function seeds(tie) {
     const T = (id, name, extra) => Object.assign({ id, name, hasDate: true, hasEnd: false, place: 'any', roles: [], begins: false, ends: false, details: [], placeFrom: null }, extra);
     return [
@@ -65,18 +74,72 @@ window.Facts = (() => {
     route: ['ft_located', 'ft_begins', 'ft_ends', 'ft_note'],
   };
 
+  const SEEDS = seeds(name => name); // the fact types as they come; a role holds the name of its tie type here
+  // Every type that comes with the app, as 'factTypes:<id>' and 'linkTypes:<id>'.
+  const BUILT_IN = new Set([...SEEDS.map(t => 'factTypes:' + t.id), ...Object.values(TIE_IDS).flat().map(id => 'linkTypes:' + id)]);
+  // The versions before 31.12 went by the name: a tie type of the app that he had renamed was not found, and was added once
+  // more. So his data can hold it twice, his with the id of the sample data and a second one with the app's own (after an
+  // import also the other way round). These are the ids of those he is not shown (Store.linkTypes): of two, the one that
+  // nothing uses and that is just as it came; and such a one whose other half he deleted while it was not shown (`both`, see
+  // `tombstone` in js/store.js; the last deletion counts).
+  // They stay in the data. The other device can use such a row or have changed it, and a deletion made here would win there.
+  // `more`: ids in use besides those in the roles.
+  function spareTies(d, more = []) {
+    const used = new Set([...d.factTypes.flatMap(t => t.roles.map(r => r.tieTypeId)), ...more]), out = new Set();
+    const both = id => { const l = (d.deleted || []).filter(x => x.coll === 'linkTypes' && x.id === id); return l.length > 0 && !!l.reduce((a, x) => (x.at >= a.at ? x : a)).both; };
+    for (const [name, ids] of Object.entries(TIE_IDS)) if (ids.length > 1) {
+      const [own, sample] = ids.map(id => d.linkTypes.find(t => t.id === id)), asItCame = Object.entries(newTie(name)).filter(([k]) => k !== 'id' && k !== 'updatedAt');
+      const spare = (t, other) => !!t && !used.has(t.id) && asItCame.every(([k, v]) => t[k] === v) && (!!other || both(otherTie(t.id)));
+      if (spare(own, sample)) out.add(own.id); else if (spare(sample, own)) out.add(sample.id);
+    }
+    return out;
+  }
+  // For each of them the app's fact types with such a role, in the order in which they decide (Born before "Had child").
+  const USED_BY = Object.fromEntries(Object.keys(TIE_IDS).map(name => [name, SEEDS.map(s => [s.id, s.roles.filter(r => r.tieTypeId === name).map(r => r.id)]).filter(x => x[1].length)]));
+  // The ids of his tie types that are the app's `name`: the app's own, whatever it is called now, and any that has the name, also
+  // one he made himself. Whatever depends on a kind of tie (siblings, the family tree, members) asks this and never compares names.
+  // He may have given the app's own another meaning ("Teacher of"). The app's fact type tells (Born for "Parent of", or Had child
+  // when Born has none): one that it does not use counts only if it has the name. Where no such fact type uses any, the name
+  // decides, if there is one with it that he is shown. (And 'lt_member' always counts: it was known by its id before 31.12, and
+  // whoever goes along with a group today goes on doing so.)
+  function tieIds(d, name, spare) {
+    const there = new Set(d.linkTypes.map(t => t.id)), mine = TIE_IDS[name].filter(id => there.has(id));
+    let used = [];
+    for (const [id, roles] of USED_BY[name]) {
+      const f = d.factTypes.find(t => t.id === id); if (!f) continue;
+      used = f.roles.filter(r => roles.includes(r.id) && there.has(r.tieTypeId)).map(r => r.tieTypeId); if (used.length) break;
+    }
+    const sure = new Set(d.linkTypes.filter(t => String(t.name || '').trim().toLowerCase() === name.toLowerCase()).map(t => t.id));
+    for (const id of mine) if (used.includes(id) || id === 'lt_member') sure.add(id);
+    if (!used.length) { const no = spare || spareTies(d); if ([...sure].every(id => no.has(id))) mine.forEach(id => sure.add(id)); }
+    return sure;
+  }
+  // Two with one id (the app's own, renamed, and added once more by a version before 31.12): his stays, that is the one that no
+  // longer has the name it came with, otherwise the later one. Nothing is lost by it, whatever uses the id goes on using it.
+  function oneOfEach(d) {
+    const byId = new Map(), renamed = t => !Object.entries(TIE_IDS).some(([name, ids]) => name === t.name && ids.includes(t.id));
+    for (const t of d.linkTypes) {
+      const u = byId.get(t.id);
+      if (!u || (renamed(t) !== renamed(u) ? renamed(t) : (t.updatedAt || 0) > (u.updatedAt || 0))) byId.set(t.id, t);
+    }
+    d.linkTypes = [...byId.values()];
+  }
   // Make sure the seeded fact types (and the tie types they rely on) exist in a data set. Mutates d.
   function ensureSeeds(d, uid) {
+    oneOfEach(d);
     const dead = new Set((d.deleted || []).filter(t => t.coll === 'factTypes' || t.coll === 'linkTypes').map(t => t.coll + ':' + t.id));
+    const before = !d.factTypes.length && ![...dead].some(k => k.startsWith('factTypes:')); // from before there were facts: its ties are still links
+    const spare = spareTies(d, d.links.map(l => l.typeId));
     const tie = name => {
-      let t = d.linkTypes.find(x => x.name.toLowerCase() === name.toLowerCase());
-      if (!t) {
-        const id = 'lt_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-        if (dead.has('linkTypes:' + id)) return id;
-        t = Object.assign({ id, name, color: '#999999', directed: false, fromLabel: '', toLabel: '', topSide: 'from', updatedAt: 0 }, TIE_DEFAULTS[name] || {});
-        d.linkTypes.push(t);
-      }
-      return t.id;
+      const ids = tieIds(d, name, spare), t = d.linkTypes.find(x => ids.has(x.id) && !spare.has(x.id)); // (in an import the types of the file come first)
+      if (t) return t.id;
+      // He deleted it and the app holds a second one that he is not shown, or he gave it another meaning: as if there were none.
+      if (d.linkTypes.some(x => TIE_IDS[name].includes(x.id))) return null;
+      // One that he deleted stays away, whichever id it had. (Not in such old data: there "Clear everything" deleted those of the sample
+      // data, and the fact types that are new to it need theirs.)
+      const [own, sample] = TIE_IDS[name];
+      if (!dead.has('linkTypes:' + own) && (before || !dead.has('linkTypes:' + sample))) d.linkTypes.push(newTie(name));
+      return own;
     };
     for (const s of seeds(tie)) {
       if (d.factTypes.some(f => f.id === s.id) || dead.has('factTypes:' + s.id)) continue;
@@ -102,9 +165,9 @@ window.Facts = (() => {
   // Sibling ties follow from "Parent of" ties: two markers with a parent in common are half-siblings,
   // with both parents in common full siblings. Nothing is stored; the ties are rebuilt on every change.
   function deriveSiblings(d, links) {
-    const parentTypes = new Set(d.linkTypes.filter(t => t.name.trim().toLowerCase() === 'parent of').map(t => t.id));
-    const full = d.linkTypes.find(t => t.name.trim().toLowerCase() === 'sibling of');
-    const half = d.linkTypes.find(t => t.name.trim().toLowerCase() === 'half-sibling of');
+    const parentTypes = tieIds(d, 'Parent of');
+    const one = name => { const ids = tieIds(d, name), own = TIE_IDS[name][0], id = ids.has(own) ? own : [...ids].sort()[0]; return d.linkTypes.find(t => t.id === id); }; // (not the first in the list: its order differs between two devices)
+    const full = one('Sibling of'), half = one('Half-sibling of');
     if (!parentTypes.size || !full || !half) return;
     const parentsOf = new Map(); // child → Set(parent)
     for (const l of links) {
@@ -333,7 +396,7 @@ window.Facts = (() => {
   //    group; absent when not so.
   // Nothing is stored. f.except also takes a member out of the places the fact gives the group (deriveMembers).
   const memberIndex = (d, links) => { // group id -> the membership ties that point at it
-    const types = new Set(d.linkTypes.filter(memberTie).map(t => t.id)), idx = new Map();
+    const types = tieIds(d, 'Member of'), idx = new Map();
     for (const l of links) if (types.has(l.typeId) && l.fromId !== l.toId) { if (!idx.has(l.toId)) idx.set(l.toId, []); idx.get(l.toId).push(l); }
     return idx;
   };
@@ -440,10 +503,9 @@ window.Facts = (() => {
   // A group that is not a pin (a country drawn as an area) does not move: its members are "at / inside" it for the
   // spell. Only a pin is carried. Groups inside groups: a group's own groups are done first, so its finished
   // places reach its members. Memberships that run in a circle (A in B, B in A) are all left out.
-  const memberTie = t => !!t && (t.id === 'lt_member' || (t.name || '').trim().toLowerCase() === 'member of');
   function deriveMembers(d, links) {
     d.placeConflicts = []; // a member at two places at the same time (20.3); derived, like d.links
-    const types = new Set(d.linkTypes.filter(memberTie).map(t => t.id));
+    const types = tieIds(d, 'Member of');
     if (!types.size) return;
     const byId = new Map(d.markers.map(m => [m.id, m]));
     const groupsOf = new Map(); // member id -> Map(group id -> its membership ties)
@@ -992,7 +1054,7 @@ window.Facts = (() => {
     return parts[2] || spec;
   }
   function deriveMirrors(d, covered) {
-    const tieName = new Map(d.linkTypes.map(t => [t.id, t.name.trim().toLowerCase()]));
+    const parentTypes = tieIds(d, 'Parent of');
     const byId = new Map(d.markers.map(m => [m.id, m]));
     for (const m of d.markers) m.mirrors = [];
     for (const owner of d.markers) {
@@ -1008,7 +1070,7 @@ window.Facts = (() => {
           else if (!place && f.where && f.where.kind === 'point') place = `${(+f.where.lat).toFixed(2)}, ${(+f.where.lng).toFixed(2)}`;
           else if (!place && f.where && f.where.coords) place = `${f.where.coords.length}-point ${f.where.kind}`;
           other.mirrors.push({ id: `mirror|${f.id}|${r.id}|${other.id}`, word: mirrorWordFor(t, r, sex), roleId: r.id, markerId: owner.id, factId: f.id, factTitle: factLabel(d, f),
-            birth: tieName.get(r.tieTypeId) === 'parent of' && r.direction !== 'other-to-this', // the owner is the parent: this is the child's birth
+            birth: parentTypes.has(r.tieTypeId) && r.direction !== 'other-to-this', // the owner is the parent: this is the child's birth
             date: w.date || '', dateMin: w.min || '', dateMax: w.max || '', dateEnd: t.hasEnd ? (w.dateEnd || '') : '', dateEndMin: t.hasEnd ? (w.endMin || '') : '', dateEndMax: t.hasEnd ? (w.endMax || '') : '',
             when: whenLabel(w, !!t.hasEnd), known: w.known, // the date in words (a window when no date is known)
             open: !w.known && !w.lo,                        // not known and no earliest: only "before …" (29.2)
@@ -1041,5 +1103,5 @@ window.Facts = (() => {
     return key ? DEFAULTS_BY_CATEGORY[key] : [];
   }
 
-  return { ensureSeeds, migrateV2, derive, WORKED_OUT, memberTie, reachedBy: (d, gid, f) => reached(memberIndex(d, d.links || []), gid, f), partLinks, journeyOrder, when, whenText, whenLabel, factLabel, defaultTypeIdsFor, sexOf, siblingWord, defaultMirrorWord, mirrorWordFor, TIE_DEFAULTS };
+  return { ensureSeeds, migrateV2, derive, WORKED_OUT, BUILT_IN, tieIds, spareTies, otherTie, reachedBy: (d, gid, f) => reached(memberIndex(d, d.links || []), gid, f), partLinks, journeyOrder, when, whenText, whenLabel, factLabel, defaultTypeIdsFor, sexOf, siblingWord, defaultMirrorWord, mirrorWordFor, TIE_DEFAULTS };
 })();

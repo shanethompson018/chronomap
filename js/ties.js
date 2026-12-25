@@ -24,7 +24,7 @@ window.Ties = (() => {
     sel.append(UI.h('option', { value: NONE }, '— pick a tie type —'));
     sel.append(UI.h('option', { value: '' }, 'All tie types'));
     Store.linkTypes().forEach(t => sel.append(UI.h('option', { value: t.id, selected: t.id === cur }, t.name + (t.directed ? ' (hierarchy)' : ''))));
-    if (cur && cur !== NONE && !Store.linkType(cur)) typeId = NONE;
+    if (cur && cur !== NONE && !Store.linkTypes().some(t => t.id === cur)) typeId = NONE;
     sel.value = typeId;
   }
   function show() { fillTypes(); draw(); }

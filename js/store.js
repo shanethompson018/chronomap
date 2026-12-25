@@ -40,9 +40,15 @@ window.Store = (() => {
   // Mark a record as changed now; any data change also means the sample data is no longer pristine.
   function touch(rec, was) { if (rec) rec.updatedAt = later(rec.updatedAt, was); if (S) S.settings.sampleUntouched = false; return rec; }
   // `was`: the time of the last change of what is removed, when it is no longer in its list
-  function tombstone(coll, id, was) {
+  // `both`: a tie type of which the app holds a second one that he is not shown (31.12, Facts.spareTies): the deletion is marked,
+  // so that this second one is not shown in its place now
+  function tombstone(coll, id, was, both) {
     const r = (S[coll] || []).find(x => x.id === id);
-    S.deleted.push({ coll, id, at: later(was, r && r.updatedAt, goneAt(coll, id)) }); S.settings.sampleUntouched = false;
+    S.deleted.push(Object.assign({ coll, id, at: later(was, r && r.updatedAt, goneAt(coll, id)) }, both ? { both } : {})); S.settings.sampleUntouched = false;
+    // A tie type that comes with the app has two ids (31.12), and its deletion counts for both, unless the other one is there as
+    // well: a device with an older version would add it anew under that.
+    const other = coll === 'linkTypes' && Facts.otherTie(id);
+    if (other && !linkType(other)) S.deleted.push({ coll, id: other, at: later(goneAt(coll, other)) });
   }
   // The latest time a document knows of each record: that of its last change or of its deletion.
   function ages(d) {
@@ -207,7 +213,8 @@ window.Store = (() => {
     d.relations = (d.relations || []).map(normRelation);
     delete d.photoData; // image bytes from an export file are handled by Photos.importAll, never kept here
     const cutoff = Date.now() - TOMBSTONE_DAYS * 86400000;
-    d.deleted = (d.deleted || []).filter(t => t && t.coll && t.id && t.at > cutoff);
+    // (the deletion of a type that comes with the app is kept for good, 31.12: once it is forgotten the type is back)
+    d.deleted = (d.deleted || []).filter(t => t && t.coll && t.id && t.at > (Facts.BUILT_IN.has(t.coll + ':' + t.id) ? 0 : cutoff));
     d.settings = Object.assign(blank().settings, d.settings || {});
     d.markers.forEach(sortMovesInPlace);
     Facts.ensureSeeds(d, uid);
@@ -577,7 +584,9 @@ window.Store = (() => {
   // ---------- queries ----------
   const markers = () => S.markers;
   const categories = () => S.categories;
-  const linkTypes = () => S.linkTypes;
+  // The tie types he has. (Not in it: a second one that came with the app, 31.12. `linkType` finds that too.)
+  const linkTypes = () => { const spare = Facts.spareTies(S); return spare.size ? S.linkTypes.filter(t => !spare.has(t.id)) : S.linkTypes; };
+  const tieIds = name => Facts.tieIds(S, name); // the ids of those that are the app's "Parent of" and so on, whatever they are called
   const links = () => S.links;
   const sources = () => S.sources;
   const relations = () => S.relations;
@@ -635,8 +644,8 @@ window.Store = (() => {
   function tagOf(m) {
     if (!m || !hasNamesake(m)) return '';
     if (m.tellApart && m.tellApart.trim()) return m.tellApart.trim();
-    const pt = S.linkTypes.filter(t => t.name.trim().toLowerCase() === 'parent of').map(t => t.id);
-    const parents = S.links.filter(l => pt.includes(l.typeId) && l.toId === m.id).map(l => marker(l.fromId)).filter(Boolean);
+    const pt = tieIds('Parent of');
+    const parents = S.links.filter(l => pt.has(l.typeId) && l.toId === m.id).map(l => marker(l.fromId)).filter(Boolean);
     const father = parents.find(p => Facts.sexOf(p) === 'male') || parents[0];
     if (father) { const sx = Facts.sexOf(m); return (sx === 'male' ? 'son of ' : sx === 'female' ? 'daughter of ' : 'child of ') + father.name; }
     if (m.start) return 'b. ' + Dates.formatInput(m.start);
@@ -891,7 +900,7 @@ window.Store = (() => {
   function addLinkType(data) { const t = touch(normLinkType(data)); S.linkTypes.push(t); commit({ type: 'linkType', id: t.id }); return t; }
   function updateLinkType(id, patch) { const t = linkType(id); if (!t) return null; Object.assign(t, clone(patch), fixed(t, patch)); touch(t); commit({ type: 'linkType', id }); return t; }
   function deleteLinkType(id) {
-    if (linkType(id)) tombstone('linkTypes', id);
+    if (linkType(id)) tombstone('linkTypes', id, 0, Facts.spareTies(S).has(Facts.otherTie(id)));
     S.linkTypes = S.linkTypes.filter(t => t.id !== id);
     S.factTypes.forEach(t => t.roles.forEach(r => { if (r.tieTypeId === id) { r.tieTypeId = null; touch(t); } }));
     commit({ type: 'linkType', id, deleted: true });
@@ -1040,10 +1049,11 @@ window.Store = (() => {
       held[coll] = new Set((file[coll] || []).map(r => r && r.id));
       if (!old || coll === 'linkTypes') file[coll] = (file[coll] || []).concat(clone(S[coll].filter(t => !held[coll].has(t.id))));
     }
-    const obj = normalize(file);
+    const obj = normalize(file), unseen = Facts.spareTies(obj); // (second rows of which he was shown nothing when the file was made: they stay unseen, 31.12)
     if (mode === 'replace') {
       const keep = S.settings;
       SYNC_COLLS.forEach(coll => S[coll].forEach(r => { if (!obj[coll].some(x => x.id === r.id)) tombstone(coll, r.id); }));
+      unseen.forEach(id => { const other = Facts.otherTie(id); if (!obj.linkTypes.some(t => t.id === other)) tombstone('linkTypes', other, 0, true); });
       obj.deleted = obj.deleted.concat(S.deleted);
       obj.settings = keep;
       S = obj;
@@ -1054,7 +1064,7 @@ window.Store = (() => {
       const used = new Set(obj.markers.flatMap(m => m.facts.map(f => f.typeId)));
       obj.factTypes = obj.factTypes.filter(t => held.factTypes.has(t.id) || ((none || used.has(t.id)) && !factType(t.id)));
       const usedTies = new Set(obj.factTypes.flatMap(t => t.roles.map(r => r.tieTypeId)));
-      obj.linkTypes = obj.linkTypes.filter(t => held.linkTypes.has(t.id) || ((none || usedTies.has(t.id)) && !linkType(t.id)));
+      obj.linkTypes = obj.linkTypes.filter(t => !unseen.has(t.id) && (held.linkTypes.has(t.id) || ((none || usedTies.has(t.id)) && !linkType(t.id))));
       const upsert = (list, items) => items.forEach(it => { const i = list.findIndex(x => x.id === it.id); if (i >= 0) list[i] = it; else list.push(it); });
       upsert(S.categories, obj.categories); upsert(S.linkTypes, obj.linkTypes); upsert(S.factTypes, obj.factTypes); // (fact types were left out until 26.5: a fact of a type only the file had became a Note)
       upsert(S.markers, obj.markers); upsert(S.links, obj.links); upsert(S.sources, obj.sources); upsert(S.photos, obj.photos); upsert(S.relations, obj.relations);
@@ -1279,7 +1289,7 @@ window.Store = (() => {
 
   return {
     ready, load, room, settled, noticeSeen, savedEdit, wasSaved, biggest, subscribe, notify, uid, otherNames, allNames, nameAt, nameLine, tagOf, displayName, matchesName, otherNamesShown, NAME_KINDS,
-    markers, categories, linkTypes, factTypes, links, sources, photos, relations, settings, marker, category, linkType, factType, link, source, photo, relation, linksOf, displayColor, displayIcon,
+    markers, categories, linkTypes, tieIds, factTypes, links, sources, photos, relations, settings, marker, category, linkType, factType, link, source, photo, relation, linksOf, displayColor, displayIcon,
     setSettings, sourceLabel, markerSourceIds, sourceUseCount, photoUsers, addPhoto, updatePhoto, deletePhoto,
     refKey, parseRefKey, sameRef, factRef, slotOwner, refExists, slotValue, slotRange, isPinned, isUndetermined, derivedInfo, setPinned, setUndetermined, pinValue,
     slotLabel, slotShort, slotsOfMarker, stopsOf, stopName, factTitle, mentionsOf, relationsFor, relationsOfRef, addRelation, addRelations, updateRelation, deleteRelation, applySolved, applyWindows, slotTyped,

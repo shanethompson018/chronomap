@@ -290,7 +290,7 @@ window.UI = (() => {
         + `<button data-action="locate" data-id="${esc(m.id)}">🗺️ Map</button>`
         + `<button data-action="network" data-id="${esc(m.id)}">🕸️ Network</button>`
         + `<button data-action="ties" data-id="${esc(m.id)}">🔗 Ties</button>`
-        + (Store.linksOf(m.id).some(l => /^(parent|spouse) of$/i.test(((Store.linkType(l.typeId) || {}).name || '').trim())) ? `<button data-action="family" data-id="${esc(m.id)}">🌳 Family</button>` : '')
+        + (['Parent of', 'Spouse of'].some(n => { const ids = Store.tieIds(n); return Store.linksOf(m.id).some(l => ids.has(l.typeId)); }) ? `<button data-action="family" data-id="${esc(m.id)}">🌳 Family</button>` : '')
         + ((m.facts || []).length || (m.mirrors || []).length ? `<button data-action="timeline" data-id="${esc(m.id)}" title="Add this marker to the Timeline tab">🕒 Timeline</button><button data-action="gantt" data-id="${esc(m.id)}" title="Add this marker to the Gantt tab">📊 Gantt</button>` : '')
         + '</div>';
     }

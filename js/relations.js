@@ -264,8 +264,9 @@ window.Relations = (() => {
         }
       }
     }
+    const parentTypes = Store.tieIds('Parent of');
     if (set.autoKin !== false) for (const l of Store.links()) {
-      const lt = Store.linkType(l.typeId); if (!lt || lt.name.trim().toLowerCase() !== 'parent of') continue;
+      if (!parentTypes.has(l.typeId)) continue;
       const pa = span.get(l.fromId), ch = span.get(l.toId);
       if (pa && ch && pa.b && ch.b) for (const x of ch.b.all) add('kin', l.fromId, pa.b.slot, l.toId, x.slot, pa.b.sure ? null : [pa.b.pick], x !== ch.b);
     }

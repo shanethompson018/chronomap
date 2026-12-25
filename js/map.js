@@ -409,9 +409,9 @@ window.MapView = (() => {
     // 20.1: members of the group who are somewhere else on the map at the slider's date
     const tt = time();
     // (of every group on this pin, and of the area itself for an area's counted pin)
-    const away = [], seenAway = new Set(g.ids);
+    const away = [], seenAway = new Set(g.ids), member = Store.tieIds('Member of');
     for (const gid of (g.stack ? g.ids : [g.areaId, ...g.ids])) for (const l of Store.linksOf(gid)) {
-      if (l.toId !== gid || seenAway.has(l.fromId) || !Facts.memberTie(Store.linkType(l.typeId)) || !Store.linkActiveAt(l, tt) || !primary.has(l.fromId)) continue;
+      if (l.toId !== gid || seenAway.has(l.fromId) || !member.has(l.typeId) || !Store.linkActiveAt(l, tt) || !primary.has(l.fromId)) continue;
       const m = Store.marker(l.fromId), of = Store.marker(gid);
       if (m && of) { seenAway.add(m.id); away.push({ m, of }); }
     }
@@ -475,8 +475,8 @@ window.MapView = (() => {
     // the marker the others are located at (a town with the people in it) gives the pin its name and colour
     // (20.1: so does a group with the members who are with it; of a group inside a group, the outer one)
     // (20.3: a member whose own place is the group's place has no copy of it, so the membership itself is looked at too)
-    const tt = time(), inIt = new Set(s.items.map(it => it.m.id));
-    const hasMember = id => Store.linksOf(id).some(l => l.toId === id && l.fromId !== id && inIt.has(l.fromId) && Facts.memberTie(Store.linkType(l.typeId)) && Store.linkActiveAt(l, tt));
+    const tt = time(), inIt = new Set(s.items.map(it => it.m.id)), member = Store.tieIds('Member of');
+    const hasMember = id => Store.linksOf(id).some(l => l.toId === id && l.fromId !== id && inIt.has(l.fromId) && member.has(l.typeId) && Store.linkActiveAt(l, tt));
     const hosts = s.items.filter(it => s.items.some(o => o.mv.atMarkerId === it.m.id || o.mv.viaGroup === it.m.id) || hasMember(it.m.id));
     const hostIt = hosts.find(it => !hosts.some(o => o !== it && it.mv.viaGroup === o.m.id)) || hosts[0] || null;
     const first = hostIt || s.items[0];

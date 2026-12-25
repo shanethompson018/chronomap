@@ -208,7 +208,7 @@ window.Sync = (() => {
       if (!t || !t.coll || !t.id) return;
       const k = t.coll + ':' + t.id;
       const u = tomb.get(k);
-      if (!u || u.at < t.at || (u.at === t.at && t.back && !u.back)) tomb.set(k, t);
+      if (!u || u.at < t.at || (u.at === t.at && (t.back || t.both) && !(u.back || u.both))) tomb.set(k, t); // (of two equally late the marked one: both devices take the same)
     });
     // A removed fact, or a removed place along a journey, has a record of its own (coll 'facts', 26.2). It is
     // taken out of whichever copy of its marker wins, so an older copy that wins for another reason cannot bring
