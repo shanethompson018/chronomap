@@ -1008,7 +1008,18 @@ window.Store = (() => {
   function exportJSON() { return JSON.stringify(leanDoc(S), null, 2); }
   function importJSON(text, mode = 'merge') {
     const hadFacts = S.markers.flatMap(m => factIdsOf(m).map(fid => [fid, m.id]));
-    const obj = normalize(JSON.parse(text));
+    const file = JSON.parse(text), held = {};
+    // Every document that is read gets the types that come with the app (Facts.ensureSeeds). "Merge" leaves alone what the
+    // file itself does not hold (31.9): his own version of such a type, and one that he deleted. So the file is read with
+    // his types beside it, and of what it does not hold only a type comes in that a fact in the file needs and he has not.
+    // (A file from before there were facts is read without his fact types: its ties and labels become facts of the types
+    // as they come with the app, "Parent of" a "Had child", whatever he has renamed.)
+    const ms = (file.markers || []).filter(Boolean), old = ms.length > 0 && !ms.some(m => Array.isArray(m.facts));
+    if (mode !== 'replace') for (const coll of ['factTypes', 'linkTypes']) {
+      held[coll] = new Set((file[coll] || []).map(r => r && r.id));
+      if (!old || coll === 'linkTypes') file[coll] = (file[coll] || []).concat(clone(S[coll].filter(t => !held[coll].has(t.id))));
+    }
+    const obj = normalize(file);
     if (mode === 'replace') {
       const keep = S.settings;
       SYNC_COLLS.forEach(coll => S[coll].forEach(r => { if (!obj[coll].some(x => x.id === r.id)) obj.deleted.push({ coll, id: r.id, at: Date.now() }); }));
@@ -1017,6 +1028,12 @@ window.Store = (() => {
       S = obj;
     }
     else {
+      // (After "Clear everything" he has none of the types of the app: then they all come back, or he could enter nothing.)
+      const app = new Set(normalize({ version: 3 }).factTypes.map(t => t.id)), none = !S.factTypes.some(t => app.has(t.id));
+      const used = new Set(obj.markers.flatMap(m => m.facts.map(f => f.typeId)));
+      obj.factTypes = obj.factTypes.filter(t => held.factTypes.has(t.id) || ((none || used.has(t.id)) && !factType(t.id)));
+      const usedTies = new Set(obj.factTypes.flatMap(t => t.roles.map(r => r.tieTypeId)));
+      obj.linkTypes = obj.linkTypes.filter(t => held.linkTypes.has(t.id) || ((none || usedTies.has(t.id)) && !linkType(t.id)));
       const upsert = (list, items) => items.forEach(it => { const i = list.findIndex(x => x.id === it.id); if (i >= 0) list[i] = it; else list.push(it); });
       upsert(S.categories, obj.categories); upsert(S.linkTypes, obj.linkTypes); upsert(S.factTypes, obj.factTypes); // (fact types were left out until 26.5: a fact of a type only the file had became a Note)
       upsert(S.markers, obj.markers); upsert(S.links, obj.links); upsert(S.sources, obj.sources); upsert(S.photos, obj.photos); upsert(S.relations, obj.relations);
@@ -1027,7 +1044,14 @@ window.Store = (() => {
     // Drive came back at the next sync and the import was quietly undone. A deletion record older than this
     // stamp no longer removes the record either.
     const now = Date.now(), fromFile = new Set(SYNC_COLLS.flatMap(coll => obj[coll].map(r => coll + ':' + r.id)));
-    SYNC_COLLS.forEach(coll => S[coll].forEach(r => { if (!r.updatedAt || fromFile.has(coll + ':' + r.id)) r.updatedAt = now; }));
+    SYNC_COLLS.forEach(coll => S[coll].forEach(r => { if (fromFile.has(coll + ':' + r.id)) r.updatedAt = now; })); // (and nothing else: 31.9)
+    // Nor does "Merge" take anything away (31.9): what the file has on record as deleted does not count for what is here.
+    // A type that comes with the app has the time 0, so any such record would win at the next sync and turn his facts into
+    // Notes. (What was deleted on his other device comes with the sync.)
+    if (mode !== 'replace') {
+      const here = new Set(SYNC_COLLS.flatMap(coll => S[coll].map(r => coll + ':' + r.id))), theirs = new Set(obj.deleted);
+      S.deleted = S.deleted.filter(t => !theirs.has(t) || !here.has(t.coll + ':' + t.id));
+    }
     S.settings.sampleUntouched = false;
     S = normalize(S);
     // Facts (26.2): one the file took out of a marker that is still here leaves a deletion record; one the file
