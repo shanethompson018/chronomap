@@ -58,6 +58,7 @@ https://shanethompson018.github.io/chronomap/ (GitHub Pages, branch `main`, publ
   is only there; so a message that something was saved goes through `Room.say`, never straight to `UI.toast`.
 - In a sync the later `updatedAt` wins. Every change and deletion of a record gets its time from `touch` / `tombstone` in
   `js/store.js`, never from `Date.now()`.
+- A tie type that comes with the app is recognised by its id (`Store.tieIds('Parent of')`), never by its name: he may rename it.
 - Basemaps are Esri and OpenTopoMap only. Never add the OpenStreetMap tile server (it blocks the app).
 - Words used on screen: Marker, Fact, Fact type, Tie, Tie type, Time gap, Limit, Location, Begins / Ends,
   Anchor / Reckoned, Library, Images. Keep to them.

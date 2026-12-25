@@ -128,8 +128,16 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   them, if he has none of the app's own left (`none`: "Clear everything" leaves no fact type at all, see C10). A file
   from before there were facts (`old`) is read without his fact types, or `migrateV2` would not find "Had child" by the
   file's tie type. The deletion records of the file count only for what is not here: a built-in type has the stamp 0, so
-  any such record would win at the next sync and turn his facts into Notes. "Replace" is unchanged. `ensureSeeds` finds a
-  tie type by its name, a fact type by its id.
+  any such record would win at the next sync and turn his facts into Notes. "Replace" is unchanged.
+- The types that come with the app and their deletion (31.12). `normalize` forgets a tombstone after 180 days, but never that
+  of a built-in type (`Facts.BUILT_IN`), or `ensureSeeds` would add the type again. Six of the tie types can have two ids
+  (`Facts.otherTie`): `tombstone('linkTypes', id)` writes one for each, unless the other one is still in the list.
+- **`Store.linkTypes()` is the list he sees; `S.linkTypes` can hold more**: a second row of a tie type that came with the app
+  (`Facts.spareTies`, see js/facts.js). `linkType(id)` finds that one too. When he deletes the one he sees, the tombstone says
+  `both: true`, and that keeps the other one unseen (no times are compared: an import gives everything in the file the time
+  of now). Of two equally late records `mergeDocs` in js/sync.js takes the marked one, so that both devices take the same.
+  "Merge" brings in nothing of a second row that was unseen in the file (`unseen`); "Replace" takes it along and writes
+  `both` again, so that it stays unseen.
 - Places along a journey: `fact.stops` (absent when empty), each `{ id, kind: 'stop'|'pass', at: { kind:
   'marker', markerId } | { kind: 'point', lat, lng }, label }`; a stop also has the six date boxes of a fact and
   the four `calc…` ends, **under the same names**, so every function that works on a fact's dates works on a
@@ -148,6 +156,28 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 
 ## js/facts.js
 
+- **The tie types that come with the app are known by their id, never by their name** (31.12): he may rename them. Ask
+  `Store.tieIds('Parent of')`, in `derive` `tieIds(d, 'Parent of')`: the Set of the ids that count (once, outside the loop).
+  `TIE_IDS` lists the ids of each: the app's own (`lt_parent_of`) and, for six of them, the one of the sample data
+  (`lt_parent`), with which most data began. A type of his own that has the name counts too. The siblings, "son of …"
+  (`Store.tagOf`), the birth from "Had child", the members, the Family tab with its button in the bubble, and the `kin`
+  limits ask it.
+- He may have given the app's own one another meaning in a version before ("Teacher of"), with Born pointed at a fresh or
+  hand-made "Parent of". So what the app's fact type uses decides (`USED_BY`: Born for "Parent of", or Had child when Born
+  has none): one of the app's own that it does not use counts only if it has the name. Where no such fact type uses any, the
+  name decides, and if none that he is shown has it, all of the app's own count. A type he made himself counts by its name
+  only, as before. `lt_member` always counts: it was known by its id before.
+- `ensureSeeds(d)` puts the built-in types into every document that is read: a fact type that is not there by its id, a tie
+  type of which neither id is there, unless it is recorded as deleted under one of them. A role takes the first one in the
+  list that counts: in a "Merge" the types of the file stand first, and the ties of a file from before there were facts have
+  to find theirs. (In such a file only the deletion of the app's own id counts: after "Clear everything" it lists the types
+  of the sample data, and the fact types that are new to it need theirs.) Where the app's own is there and does not count,
+  the role of a fact type that is added stays without a tie type. `oneOfEach`: two rows with the same id become one.
+- `spareTies(d)`: the second row that the versions before 31.12 added after a rename (or that an import brought), as long as
+  nothing uses it and it is just as it came. **It stays in the data and is only not shown. Never delete it:** a deletion
+  that the app makes by itself has the time of now and wins the next sync over what the other device did with that row, and
+  `cleanReferences` then takes the tie type away from every role that uses it (that was the first version of 31.12; a review
+  found it). **Nor make the two ids one**: he may have given the second one a meaning of its own.
 - A fact: `{ typeId, date, dateEnd, dateMin, dateMax, dateEndMin, dateEndMax, where, participants: [{roleId,
   markerId}], details, note, sourceId, page, confidence }` plus the calculated `calc…` ends. On a journey a
   participant may also carry `joinAt` / `leaveAt` (a stop's id; absent = the start / the end): `normFact` keeps
@@ -215,7 +245,7 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - `sexOf(m)` falls back to a Sex / Gender field.
 - Members follow their group (20.1): `deriveMembers(d, links)` is the **last** step of `derive` (it needs every
   marker's finished moves, and `m.start` / `m.end`, which `deriveMirrors` may still set). A membership = a derived
-  tie whose type passes `Facts.memberTie` (id `lt_member` or name "Member of"), member = `fromId`, whichever
+  tie whose type is in `tieIds(d, 'Member of')`, member = `fromId`, whichever
   fact type made it; never test `ft_member`. Only a pin member is carried. For a pin group each located move
   of the group that falls inside a spell is **copied** onto the member: id `<moveId>~in~<groupId>~<n>`,
   `viaGroup` (the direct group), `srcFact` (the fact it comes from, kept through nesting), `sharedFrom` (the
@@ -354,7 +384,8 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   slot1) on every run: a marker's span is its earliest dated `begins` fact and latest dated `ends` fact (`spans()`;
   what happens when that choice is wrong: "The app's own picks" under Circles); own
   facts inside it (not `t.outside`, which defaults to true only for `ft_named`); participants overlap it (the
-  "not after their Ends" half is skipped for `begins` facts); `kin` from `Store.links()` named "Parent of".
+  "not after their Ends" half is skipped for `begins` facts); `kin` from the ties of the types in
+  `Store.tieIds('Parent of')`.
   The Until of a from/until fact is used only when it has something typed or a real tie; otherwise the From.
   These are **not** in `tied`, so no `calc…` window is written for a date no real tie touches, and
   `windowOf` blanks an end governed by one unless the slot is in `tiedKeys` (`quiet`). Settings `autoLife`,
@@ -549,7 +580,7 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - Members on the shared pin (20.1): the host of a stack is also the group whose members are in it (`o.mv.viaGroup
   === it.m.id`); of several hosts, one that is not itself there as a member of another. `groupPopup` lists
   "Members elsewhere at this date": for every marker on the pin (and the area itself for an area's counted
-  pin), the ties to it that pass `Facts.memberTie`, are active at the slider's date, and whose member has a
+  pin), the ties to it whose type is in `Store.tieIds('Member of')`, are active at the slider's date, and whose member has a
   pin of its own (`primary`) that is not on this pin.
 - One of two places (20.3): `locationsAt` gives a move with `unsure` 60% and does not let a move on another
   `track` end it; `pinIcon` adds the "?" badge (`.grade-badge.pin-unsure`, top left; black on E-ink by its own
@@ -606,7 +637,7 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 
 ## js/family.js
 
-- Hourglass chart from Parent of and Spouse of ties. A unit is a person and their partners, with a child group
+- Hourglass chart from Parent of and Spouse of ties (`Store.tieIds`). A unit is a person and their partners, with a child group
   per partner; pedigree above; brothers and sisters as leaf units in the root's row.
 - Every unit needs `left: []` and `right: []` (a missing pair once broke the tree for anyone with siblings).
   Partners alternate left and right, ordered by marriage date, then first child's birth.

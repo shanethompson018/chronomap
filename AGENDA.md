@@ -14,9 +14,10 @@ cross items off as they land. We go through it one item at a time.
   the Boox. **31.6 to 31.11** (six faults noticed while building 31.5: a border in the wrong marker, saves missing after
   a crash, an import that drops an unsaved edit or resets fact types, two devices that never agree, a clock set back)
   **built 25 Dec 2026** (version 00:42); not checked on the Boox. For 31.10 and 31.11 both devices must have opened the new
-  version. What was noticed on the way stands at the end of 31.11; the tie type that he renames and that comes back is most
-  worth doing first. The rest of the report waits for him; its own order is at the top of the report, and questions D1 to
-  D7 need his answers.
+  version. What was noticed on the way stands at the end of 31.11. **31.12 (a tie type that comes with the app did not
+  stay renamed or deleted) built 25 Dec 2026** (version 15:43); not checked on the Boox. Both devices must have opened the
+  new version. The rest of the report waits for him; its own order is at the top of the report, and questions D1 to D7 need
+  his answers.
 - **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
   error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
   the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are built
@@ -2710,10 +2711,9 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
   each of these states.
 
   **Noticed on the way, not repaired** (the same in the versions before):
-  * **A tie type that comes with the app and that he renames** (Library → Tie types) stands there twice after the next
-    start, under his name and under the old one. After a sync only the old name is left, on both devices. The one most
-    worth doing first.
-  * A tie type of the sample data that he deletes ("Signed by") is back after the next start.
+  * (Repaired in 31.12) A tie type that comes with the app and that he renames (Library → Tie types) stands there twice
+    after the next start, under his name and under the old one. After a sync only the old name is left, on both devices.
+  * (Repaired in 31.12) A tie type of the sample data that he deletes ("Signed by") is back after the next start.
   * A file made elsewhere loses, at an import, what points to a source, a category or a marker that the file itself does
     not hold, also when he has it.
   * In 3 of 1,000 made-up sets of data the earliest and latest dates never settle: they go back and forth at every
@@ -2727,3 +2727,95 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
     window, with nothing open in the editor, is closed after it.
   * For C3: since 31.7 the spare store always holds the last save. But a start that cannot read the data puts the sample
     data into both places, so the good copy has to be read before anything is written.
+
+- [x] **31.12 A tie type that comes with the app keeps the name he gives it, and stays away when he deletes it.**
+  **What is wrong.** The app goes by the name of the ten tie types it comes with ("Parent of", "Spouse of", "Member of",
+  "Signed by" and so on). Each also has a hidden number, which stays the same whatever the name is. In data that began
+  with the sample data six of the ten have another number than the app's own.
+  * He renames "Parent of" (Library → Tie types). After the next start it stands there twice, under his name and under the
+    old one. After a sync only the old name can be left, on both devices.
+  * From the moment of the rename the app no longer knows it as the parent tie: the Family tab finds no parents and
+    children, and brothers and sisters, "son of ...", a birth taken from the parent's "Had child", and the rule "A child is
+    not born before its parent" are gone. In data that began with the sample data that lasts; in other data most of it is
+    back after the next start, thanks to the second row. "Spouse of" and "Member of" (other data only) likewise.
+  * He deletes "Signed by". In data that began with the sample data it is back after the next start, with another number.
+  * The app remembers a deletion for 180 days. After that a built-in tie type or fact type that he deleted would be back:
+    from April 2027 on.
+  * Where one stands there twice with the same number, deleting one row deletes both, and the role Father in Born makes no
+    tie any more.
+
+  **31.12 as planned:**
+  * The app goes by the number, its own and the one of the sample data. So he can call its tie types what he likes: the
+    name stays, and stands there once, after a restart, a sync and an import, and everything that depends on such a tie goes
+    on working. One he makes himself with the old name counts too, as before.
+  * One that he deletes stays away, whichever number it had. That is no longer forgotten after 180 days, neither for tie
+    types nor for fact types.
+  * Where one stands there twice already, the second row goes by itself, on the device, in Drive and in a file, and his name
+    stays. Only if nothing uses that second row and he has not changed it; otherwise both stay, for him to decide. Nothing
+    else in his data changes.
+  * One that he deleted and that is back already he deletes once more. (The app cannot tell it from one that is there on
+    purpose.)
+  * To know: a renamed "Parent of" is still the parent tie for the app. For a tie with another meaning there is "+ Add tie
+    type". And an import of an older file that holds the type under its old name brings that name back, as with everything
+    a file holds (26.5).
+  * Both devices need the new version. While one still has the version before: what he renames or deletes on the new one
+    holds, and the other one shows the second row until it is updated. A rename made on the other one can still be lost.
+
+  **31.12 as built** (25 Dec 2026): as planned, and:
+  * **The second row is no longer shown, and that is all.** The plan was that it goes from the data. An independent
+    review of the first version showed what that does: the app's own deletion, made on one device, won in the sync over
+    what he had just done with that row on the other one, and a fact type then made no ties any more (in about 1 of 20
+    made-up stories that begin with such doubles). So the row stays in the data, on the device, in Drive and in a backup
+    file, and the app leaves it out of its lists as long as nothing uses it and it is just as it came. When he deletes
+    the one he sees, the other one does not take its place, and an import does not bring it in: what he was not shown
+    when the file was made is not taken from it.
+  * "Parent of" that he turned into something else in the version before ("Teacher of"), with Born pointed at the second
+    row or at a "Parent of" he made by hand, keeps that other meaning: the parent tie is the one that Born uses. (The two
+    reviews found this. Without it pupils would have become brothers and sisters after the update.) A type he made
+    himself counts by its name, as before.
+  * Either of the two can be the one that is not shown. So the names no longer stand there twice after "Load sample data"
+    and a "Merge" with a backup of his own.
+  * A deletion counts for both numbers that a type can have, also at "Clear everything" and "Replace everything".
+    Otherwise a device with the version before brought it back under the other number.
+  * The button "Family" in the bubble went by the name too. To be sure that nothing else does, everything the app shows
+    in every tab was taken down, all ten types were renamed, and it was taken down again, also after a start: only the
+    names differ.
+  * To know: after "Clear everything" (Library → Backup) and a restart the tie types of the app no longer come back by
+    themselves. The question there says that they go too, and the fact types stayed away before already (C10 in the
+    report). "Merge" and "Load sample data" bring them.
+  * To know: one that he deletes on a device that still has the version before comes back there at its next start. After
+    the update he deletes it once more. And a name that was lost in a sync before, he gives once more.
+
+  **Tested** with made-up `T-` records in a real Chrome, on pages of their own, away from his data and from the live
+  site:
+  * **Each point by itself**, with both kinds of numbers, and the same steps in the version before, to see that the check
+    notices the fault: renamed, deleted, restarted, synced in both directions, "Merge" and "Replace everything", and data
+    that holds a type twice already: from the storage, Drive, a file, and the spare store after a crash (131 checks). In
+    the app itself at PC size and at 930 × 1240 with E-ink (38 checks).
+  * **Two devices over a pretend Drive**, where types are renamed, deleted, made, coloured, given to other roles,
+    imported and cleared, and where most of the stories begin with doubles from the version before: in none of 36,000
+    made-up stories was a name lost, a type there twice, a deleted one back, a role without its tie type, or the Drive
+    file written without end.
+  * **One device still on the version before**, 13,500 stories: what he does on the new one holds, and neither writes the
+    Drive file without end. (Only if the old one stays behind for more than half a year after a deletion can that happen,
+    until it is updated.) **Then the update**, of the second device or of both one after the other: tried 9,300 times,
+    and every time both were the same afterwards.
+  * **Everything that was checked for 31.5 to 31.11 once more**: 605 checks and 11 runs of random use, nothing wrong. The
+    rare oddities that the version before has (31.11) are still there, the same ones.
+  * **An independent review**, twice, by one who knew only the code. The first one led to the second row staying in the
+    data. The second one, with 28,000 stories of its own, found two rare things, both repaired: the hand-made "Parent of"
+    above, and both devices writing the Drive file again and again after each had deleted the same type at the same
+    recorded time.
+  * No errors in the console from this change.
+  Not checked on the Boox, with real Google sign-in, or with his own data.
+
+  **Taking it back:** by itself, tried on a copy. 31.10 and 31.11 (above) can from now on be taken back only after it.
+  The version before would then show the second rows again; nothing is lost.
+
+  **Noticed on the way, not repaired** (the same in the versions before):
+  * A tie type "Parent of" that he made himself, for instance after "Clear everything", is known only by its name. If he
+    renames that one, the family tree and brothers and sisters are gone until it has its name back.
+  * On the PC an error stands in the console ("translate(NaN,NaN)") when he leaves the Family tab while its drawing still
+    glides. The drawing is right when he comes back.
+  * In 2 of 900 made-up stories of two devices one of them keeps the grade of an undated field that is gone. It shows
+    nowhere.

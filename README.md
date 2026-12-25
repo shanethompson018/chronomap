@@ -279,6 +279,10 @@ above the other in the Ties view. Tick *directed* when the two ends are differen
 with → / ← in the bubble, named by the From and To labels, and stacked in the Ties tab. Leave it
 unticked when the ends are the same kind of thing (Spouse of, Sibling of, Allied with): no arrow,
 no hierarchy. A test: swap the two markers; if the sentence still means the same, it is mutual.
+You can rename the ten types that come with the app (Library → Tie types), and everything goes on working under your
+name: a renamed *Parent of* is still the tie that makes the family tree, brothers and sisters and "son of". For a tie
+with another meaning add a type of your own. One that you delete stays away, and so does a fact type that came with the
+app; an import of an older file that holds it brings it back.
 
 **Both sides of a fact.** A fact that names another marker in a role shows on that marker too,
 derived from the original rather than copied, with the same date, place, details, note, source and
