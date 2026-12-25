@@ -404,7 +404,7 @@ window.Sync = (() => {
     document.addEventListener('visibilitychange', () => {
       clearTimeout(resumeTimer);
       if (document.visibilityState === 'hidden') { flush(); return; }
-      if (!enabled() || Date.now() - (Store.settings().driveLastSync || 0) < RESUME_AFTER) return;
+      if (!enabled() || Math.abs(Date.now() - (Store.settings().driveLastSync || 0)) < RESUME_AFTER) return; // (a last sync in the future: the clock was set back)
       resumeTimer = setTimeout(() => { if (document.visibilityState === 'visible') run({ reason: 'visible' }); }, 4000);
     });
     window.addEventListener('pagehide', flush);

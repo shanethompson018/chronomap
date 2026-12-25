@@ -33,9 +33,26 @@ window.Store = (() => {
     return { version: VERSION, categories: [], linkTypes: [], factTypes: [], markers: [], links: [], sources: [], photos: [], relations: [], deleted: [],
       settings: { basemap: 'streets', showTies: true, showLabels: true, networkViews: [], sampleUntouched: false, driveSync: false } };
   }
+  // The time of a change (31.11): later than that of what it changes, also when the clock of this device was set back or
+  // the one of another device is ahead. In a sync the later time wins, so an earlier one would undo the change.
+  const later = (...than) => Math.max(Date.now(), ...than.map(t => (+t || 0) + 1)); // (+: a file from elsewhere can hold a text there)
+  const goneAt = (coll, id) => Math.max(0, ...S.deleted.filter(t => t.coll === coll && t.id === id).map(t => t.at));
   // Mark a record as changed now; any data change also means the sample data is no longer pristine.
-  function touch(rec) { if (rec) rec.updatedAt = Date.now(); if (S) S.settings.sampleUntouched = false; return rec; }
-  function tombstone(coll, id) { S.deleted.push({ coll, id, at: Date.now() }); S.settings.sampleUntouched = false; }
+  function touch(rec, was) { if (rec) rec.updatedAt = later(rec.updatedAt, was); if (S) S.settings.sampleUntouched = false; return rec; }
+  // `was`: the time of the last change of what is removed, when it is no longer in its list
+  function tombstone(coll, id, was) {
+    const r = (S[coll] || []).find(x => x.id === id);
+    S.deleted.push({ coll, id, at: later(was, r && r.updatedAt, goneAt(coll, id)) }); S.settings.sampleUntouched = false;
+  }
+  // The latest time a document knows of each record: that of its last change or of its deletion.
+  function ages(d) {
+    const m = new Map(), see = (k, at) => { at = +at || 0; if (!(m.get(k) >= at)) m.set(k, at); };
+    SYNC_COLLS.forEach(coll => d[coll].forEach(r => see(coll + ':' + r.id, r.updatedAt)));
+    d.deleted.forEach(t => see(t.coll + ':' + t.id, t.at));
+    return m;
+  }
+  // What a change (`patch`) of a record may not set: its id, and an earlier time.
+  const fixed = (r, patch) => ({ id: r.id, updatedAt: Math.max(r.updatedAt || 0, (patch && patch.updatedAt) || 0) });
   // A fact, or a place along a journey, has no record of its own: it lives inside its marker, and a marker syncs
   // whole. So its removal is recorded too, as coll 'facts' (26.2), and Sync.mergeDocs takes a removed fact out of
   // whichever copy of the marker wins. A fact that is there again on purpose (an imported backup) gets a later
@@ -45,7 +62,7 @@ window.Store = (() => {
     const last = new Map();
     for (const t of S.deleted) if (t.coll === 'facts' && (!last.has(t.id) || last.get(t.id).at <= t.at)) last.set(t.id, t);
     for (const id of gone) if (!now.has(id)) tombstone('facts', id);
-    for (const id of now) { const t = last.get(id); if (t && !t.back) S.deleted.push({ coll: 'facts', id, at: Date.now(), back: true }); }
+    for (const id of now) { const t = last.get(id); if (t && !t.back) S.deleted.push({ coll: 'facts', id, at: later(t.at), back: true }); }
   }
   function normMove(mv) { return Object.assign({ id: uid(), date: '', lat: null, lng: null, coords: null, label: '', note: '', sourceId: null, page: '' }, mv || {}); }
   function normCitation(c) { return Object.assign({ sourceId: null, page: '', note: '' }, c || {}); }
@@ -366,9 +383,9 @@ window.Store = (() => {
     if (!d || d.settings.sampleUntouched || late.after === markOf(text || '')) return s;
     // Otherwise (a crash that left an older text there, a second window, a version without a spare store in between) both
     // may have changes: joined as a sync does; an older text changes nothing that way. Settings carry no time: they come
-    // from the one that was changed last, with the saved Network views of the other one as well.
-    const last = [...d.deleted.map(t => t.at), ...SYNC_COLLS.flatMap(coll => d[coll].map(r => r.updatedAt || 0))].reduce((a, b) => Math.max(a, b), 0);
-    const views = d.settings.networkViews, settings = last <= late.at ? s.settings
+    // from the usual place if it holds a change that the copy does not know, with the saved Network views of both.
+    const copy = ages(s), older = [...ages(d)].every(([k, at]) => copy.get(k) >= at);
+    const views = d.settings.networkViews, settings = older ? s.settings
       : Object.assign(d.settings, { networkViews: views.concat(s.settings.networkViews.filter(v => !views.some(x => x.name === v.name))) });
     return normalize(Object.assign(Sync.mergeDocs(s, d, true), { settings }));
   }
@@ -805,7 +822,7 @@ window.Store = (() => {
   const factTypes = () => S.factTypes;
   const factType = id => S.factTypes.find(t => t.id === id) || null;
   function addFactType(data) { const t = touch(normFactType(data)); S.factTypes.push(t); commit({ type: 'factType', id: t.id }); return t; }
-  function updateFactType(id, patch) { const t = factType(id); if (!t) return null; Object.assign(t, normFactType(Object.assign({}, t, clone(patch), { id }))); touch(t); commit({ type: 'factType', id }); return t; }
+  function updateFactType(id, patch) { const t = factType(id); if (!t) return null; Object.assign(t, normFactType(Object.assign({}, t, clone(patch), fixed(t, patch)))); touch(t); commit({ type: 'factType', id }); return t; }
   function deleteFactType(id) {
     if (factType(id)) tombstone('factTypes', id);
     S.factTypes = S.factTypes.filter(t => t.id !== id);
@@ -817,11 +834,15 @@ window.Store = (() => {
   const displayIcon = m => m.icon || category(m.categoryId)?.icon || '';
 
   // ---------- mutations ----------
-  function addMarker(data) { const m = touch(normMarker(data)); sortMovesInPlace(m); S.markers.push(m); commit({ type: 'marker', id: m.id }); return m; }
+  function addMarker(data) {
+    const m = normMarker(data);
+    touch(m, goneAt('markers', m.id)); recordFacts([], new Set(factIdsOf(m))); // (a new one that a crash brought back into the editor can have been in Drive, and deleted there since: it stays, with its facts)
+    sortMovesInPlace(m); S.markers.push(m); commit({ type: 'marker', id: m.id }); return m;
+  }
   function updateMarker(id, patch) {
     const m = marker(id); if (!m) return null;
-    const hadFacts = factIdsOf(m), hadGaps = S.relations.map(r => r.id);
-    Object.assign(m, clone(patch), { id });
+    const hadFacts = factIdsOf(m), hadGaps = S.relations.map(r => [r.id, r.updatedAt]);
+    Object.assign(m, clone(patch), fixed(m, patch));
     m.moves = (m.moves || []).map(normMove); sortMovesInPlace(m);
     m.facts = (m.facts || []).map(normFact);
     m.citations = (m.citations || []).map(normCitation);
@@ -832,7 +853,7 @@ window.Store = (() => {
     // record (26.2), so a sync cannot bring them back with an older copy of this marker.
     recordFacts(hadFacts, new Set(factIdsOf(m)));
     const gaps = new Set(S.relations.map(r => r.id));
-    hadGaps.forEach(rid => { if (!gaps.has(rid)) tombstone('relations', rid); });
+    hadGaps.forEach(([rid, was]) => { if (!gaps.has(rid)) tombstone('relations', rid, was); });
     touch(m);
     commit({ type: 'marker', id }); return m;
   }
@@ -860,7 +881,7 @@ window.Store = (() => {
     commit({ type: 'marker', id, deleted: true });
   }
   function addCategory(data) { const c = touch(normCategory(data)); S.categories.push(c); commit({ type: 'category', id: c.id }); return c; }
-  function updateCategory(id, patch) { const c = category(id); if (!c) return null; Object.assign(c, clone(patch), { id }); touch(c); commit({ type: 'category', id }); return c; }
+  function updateCategory(id, patch) { const c = category(id); if (!c) return null; Object.assign(c, clone(patch), fixed(c, patch)); touch(c); commit({ type: 'category', id }); return c; }
   function deleteCategory(id) {
     if (category(id)) tombstone('categories', id);
     S.categories = S.categories.filter(c => c.id !== id);
@@ -868,7 +889,7 @@ window.Store = (() => {
     commit({ type: 'category', id, deleted: true });
   }
   function addLinkType(data) { const t = touch(normLinkType(data)); S.linkTypes.push(t); commit({ type: 'linkType', id: t.id }); return t; }
-  function updateLinkType(id, patch) { const t = linkType(id); if (!t) return null; Object.assign(t, clone(patch), { id }); touch(t); commit({ type: 'linkType', id }); return t; }
+  function updateLinkType(id, patch) { const t = linkType(id); if (!t) return null; Object.assign(t, clone(patch), fixed(t, patch)); touch(t); commit({ type: 'linkType', id }); return t; }
   function deleteLinkType(id) {
     if (linkType(id)) tombstone('linkTypes', id);
     S.linkTypes = S.linkTypes.filter(t => t.id !== id);
@@ -876,7 +897,7 @@ window.Store = (() => {
     commit({ type: 'linkType', id, deleted: true });
   }
   function addSource(data) { const s = touch(normSource(data)); S.sources.push(s); commit({ type: 'source', id: s.id }); return s; }
-  function updateSource(id, patch) { const s = source(id); if (!s) return null; Object.assign(s, clone(patch), { id }); touch(s); commit({ type: 'source', id }); return s; }
+  function updateSource(id, patch) { const s = source(id); if (!s) return null; Object.assign(s, clone(patch), fixed(s, patch)); touch(s); commit({ type: 'source', id }); return s; }
   function deleteSource(id) {
     if (source(id)) tombstone('sources', id);
     S.sources = S.sources.filter(s => s.id !== id);
@@ -893,7 +914,7 @@ window.Store = (() => {
     commit({ type: 'source', id, deleted: true });
   }
   function addPhoto(data) { const p = touch(normPhoto(data)); S.photos.push(p); commit({ type: 'photo', id: p.id }); return p; }
-  function updatePhoto(id, patch) { const p = photo(id); if (!p) return null; Object.assign(p, clone(patch), { id }); p.citations = (p.citations || []).map(normCitation); touch(p); commit({ type: 'photo', id }); return p; }
+  function updatePhoto(id, patch) { const p = photo(id); if (!p) return null; Object.assign(p, clone(patch), fixed(p, patch)); p.citations = (p.citations || []).map(normCitation); touch(p); commit({ type: 'photo', id }); return p; }
   function deletePhoto(id) {
     if (photo(id)) tombstone('photos', id);
     S.photos = S.photos.filter(p => p.id !== id);
@@ -936,7 +957,7 @@ window.Store = (() => {
   // date at a newly chosen end becomes an anchor and is not overwritten by the reckoning.
   function updateRelation(id, patch) {
     const r = relation(id); if (!r) return null;
-    Object.assign(r, normRelation(Object.assign({}, r, clone(patch), { id }))); touch(r);
+    Object.assign(r, normRelation(Object.assign({}, r, clone(patch), fixed(r, patch)))); touch(r);
     if ((patch.from || patch.to) && r.from && r.to && r.part !== 'min' && r.part !== 'max') anchorEnds(r);
     commit({ type: 'relation', id }); return r;
   }
@@ -1007,7 +1028,7 @@ window.Store = (() => {
   // ---------- backup ----------
   function exportJSON() { return JSON.stringify(leanDoc(S), null, 2); }
   function importJSON(text, mode = 'merge') {
-    const hadFacts = S.markers.flatMap(m => factIdsOf(m).map(fid => [fid, m.id]));
+    const hadFacts = S.markers.flatMap(m => factIdsOf(m).map(fid => [fid, m.id])), before = ages(S);
     const file = JSON.parse(text), held = {};
     // Every document that is read gets the types that come with the app (Facts.ensureSeeds). "Merge" leaves alone what the
     // file itself does not hold (31.9): his own version of such a type, and one that he deleted. So the file is read with
@@ -1022,7 +1043,7 @@ window.Store = (() => {
     const obj = normalize(file);
     if (mode === 'replace') {
       const keep = S.settings;
-      SYNC_COLLS.forEach(coll => S[coll].forEach(r => { if (!obj[coll].some(x => x.id === r.id)) obj.deleted.push({ coll, id: r.id, at: Date.now() }); }));
+      SYNC_COLLS.forEach(coll => S[coll].forEach(r => { if (!obj[coll].some(x => x.id === r.id)) tombstone(coll, r.id); }));
       obj.deleted = obj.deleted.concat(S.deleted);
       obj.settings = keep;
       S = obj;
@@ -1043,8 +1064,8 @@ window.Store = (() => {
     // as it has already replaced the copy on this device. With the stamps from the file, the newer copies in
     // Drive came back at the next sync and the import was quietly undone. A deletion record older than this
     // stamp no longer removes the record either.
-    const now = Date.now(), fromFile = new Set(SYNC_COLLS.flatMap(coll => obj[coll].map(r => coll + ':' + r.id)));
-    SYNC_COLLS.forEach(coll => S[coll].forEach(r => { if (fromFile.has(coll + ':' + r.id)) r.updatedAt = now; })); // (and nothing else: 31.9)
+    const now = ages(S), fromFile = new Set(SYNC_COLLS.flatMap(coll => obj[coll].map(r => coll + ':' + r.id)));
+    SYNC_COLLS.forEach(coll => S[coll].forEach(r => { const k = coll + ':' + r.id; if (fromFile.has(k)) r.updatedAt = later(before.get(k), now.get(k)); })); // (and nothing else: 31.9)
     // Nor does "Merge" take anything away (31.9): what the file has on record as deleted does not count for what is here.
     // A type that comes with the app has the time 0, so any such record would win at the next sync and turn his facts into
     // Notes. (What was deleted on his other device comes with the sync.)
@@ -1063,17 +1084,18 @@ window.Store = (() => {
   function resetToSample() {
     const keep = S.settings;
     // everything currently present is being removed: leave tombstones so a sync does not bring it back
-    SYNC_COLLS.forEach(coll => S[coll].forEach(r => S.deleted.push({ coll, id: r.id, at: Date.now() })));
+    SYNC_COLLS.forEach(coll => S[coll].forEach(r => tombstone(coll, r.id)));
     const dead = S.deleted;
-    S = normalize(SampleData.create()); S.deleted = dead; S.settings = keep; S.settings.sampleUntouched = true;
+    S = normalize(SampleData.create()); S.deleted = dead;
     // the fresh sample records must be newer than the tombstones just written for the old ones
-    const now = Date.now() + 1;
-    SYNC_COLLS.forEach(coll => S[coll].forEach(r => { r.updatedAt = now; }));
+    const gone = ages(S);
+    SYNC_COLLS.forEach(coll => S[coll].forEach(r => { r.updatedAt = later(gone.get(coll + ':' + r.id)); }));
+    S.settings = keep; S.settings.sampleUntouched = true;
     commit({ type: 'all' });
   }
   function clearAll() {
     const keep = S.settings;
-    SYNC_COLLS.forEach(coll => S[coll].forEach(r => S.deleted.push({ coll, id: r.id, at: Date.now() })));
+    SYNC_COLLS.forEach(coll => S[coll].forEach(r => tombstone(coll, r.id)));
     const dead = S.deleted;
     S = blank(); S.deleted = dead; S.settings = keep; S.settings.sampleUntouched = false;
     commit({ type: 'all' });
