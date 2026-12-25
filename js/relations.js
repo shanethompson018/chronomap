@@ -923,13 +923,13 @@ window.Relations = (() => {
         const more = rows.length > 1 ? Store.addRelations(rows.slice(1).map(r => rowRelation(thisRef, r, shared))) : [];
         m.close();
         onDone && onDone();
-        UI.toast(more.length ? `Time gap changed, ${more.length} new tie${more.length > 1 ? 's' : ''} saved` : 'Time gap changed');
+        Room.say(more.length ? `Time gap changed, ${more.length} new tie${more.length > 1 ? 's' : ''} saved` : 'Time gap changed');
         return;
       }
       const saved = Store.addRelations(rows.map(r => rowRelation(thisRef, r, shared)));
       m.close();
       onDone && onDone();
-      UI.toast(saved.length === 1 ? 'Tie saved' : `${saved.length} ties saved`);
+      Room.say(saved.length === 1 ? 'Tie saved' : `${saved.length} ties saved`);
     }
     const page = h('input', { type: 'text', placeholder: 'page / verse', value: shared.page });
     page.addEventListener('input', () => { shared.page = page.value; });

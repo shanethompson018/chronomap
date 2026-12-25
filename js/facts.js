@@ -236,6 +236,11 @@ window.Facts = (() => {
   // Fill marker.start/startLabel/end/endLabel/moves and d.links from every marker's facts. Beside each date that
   // may be only the middle of a window goes a "known" flag and the words to show for it (startKnown / startWhen
   // on a marker, dateKnown / when / whenEnd on a move, startKnown / startWhen / endKnown / endWhen on a tie).
+  // Everything it writes is named here: on a marker, and on the document. None of it is stored or synced (Store, "what
+  // is stored"). A new one goes into this list; without that it would be stored for nothing.
+  const WORKED_OUT = { doc: ['links', 'placeConflicts'], marker: ['moves', 'mirrors',
+    'start', 'startMin', 'startMax', 'startLabel', 'startKnown', 'startWhen', 'startOpen', 'startVia', 'startFrom',
+    'end', 'endMin', 'endMax', 'endLabel', 'endKnown', 'endWhen', 'endOpen', 'endVia'] };
   function derive(d) {
     const links = [];
     const journeys = []; // facts of a journey type that name a start or an end place: { f, t, w, owner }
@@ -1036,5 +1041,5 @@ window.Facts = (() => {
     return key ? DEFAULTS_BY_CATEGORY[key] : [];
   }
 
-  return { ensureSeeds, migrateV2, derive, memberTie, reachedBy: (d, gid, f) => reached(memberIndex(d, d.links || []), gid, f), partLinks, journeyOrder, when, whenText, whenLabel, factLabel, defaultTypeIdsFor, sexOf, siblingWord, defaultMirrorWord, mirrorWordFor, TIE_DEFAULTS };
+  return { ensureSeeds, migrateV2, derive, WORKED_OUT, memberTie, reachedBy: (d, gid, f) => reached(memberIndex(d, d.links || []), gid, f), partLinks, journeyOrder, when, whenText, whenLabel, factLabel, defaultTypeIdsFor, sexOf, siblingWord, defaultMirrorWord, mirrorWordFor, TIE_DEFAULTS };
 })();

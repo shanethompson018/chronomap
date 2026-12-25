@@ -28,8 +28,8 @@ window.Photos = (() => {
       const t = db.transaction(STORE, mode);
       const req = fn(t.objectStore(STORE));
       t.oncomplete = () => res(req ? req.result : undefined);
-      t.onerror = () => rej(t.error);
-      t.onabort = () => rej(t.error || new Error('the picture store stopped the operation'));
+      // (every failure ends in an abort, and only then does the transaction say which error it was)
+      t.onabort = () => rej(t.error && t.error.name === 'QuotaExceededError' ? new Error('there is no room left on this device for this picture') : t.error || new Error('the picture store stopped the operation'));
     });
   }
   // One operation on the picture store. If the connection has gone (closed in the background), it is reopened and
@@ -75,6 +75,7 @@ window.Photos = (() => {
     if (!loadedAll) {
       const all = await tx('readonly', s => s.getAll());
       for (const rec of all || []) {
+        if (!known.has(rec.id) && Store.room().shut) continue; // its record may be in the spare store, which could not be read (31.5)
         if (!known.has(rec.id)) { await tx('readwrite', s => s.delete(rec.id)); forget(rec.id); continue; }
         if (!cache.has(rec.id)) { remember(rec.id, rec.blob, rec.thumb); changed = true; }
       }

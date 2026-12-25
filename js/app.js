@@ -26,7 +26,7 @@ window.App = (() => {
     if (!on && s.basemapBeforeEink) { Store.setSetting('basemap', s.basemapBeforeEink); Store.setSetting('basemapBeforeEink', null); }
     Store.setSetting('eink', on);
     Log.add('reload', 'E-ink mode switched ' + (on ? 'on' : 'off'));
-    location.reload(); // the map's animation settings are fixed when it is created
+    Store.settled().then(() => location.reload()); // the map's animation settings are fixed when it is created
   }
   const isEink = () => eink;
 
@@ -41,8 +41,10 @@ window.App = (() => {
     // the marker editor: a side drawer on a PC (wide, mouse, E-ink mode off), a full-screen view on a tablet
     let coarse = false; try { coarse = window.matchMedia('(pointer: coarse)').matches; } catch (e) { /* ignore */ }
     document.body.classList.toggle('ed-side', !compact && !eink && !coarse);
-    const top = document.querySelector('.topbar');
-    if (top) document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px');
+    // --bar-h: the notice about a full storage, above the top bar (0 when it is not there); --top-h: down to the end of the top bar
+    const top = document.querySelector('.topbar'), notice = document.getElementById('room-bar'), barH = notice ? notice.offsetHeight : 0;
+    document.documentElement.style.setProperty('--bar-h', barH + 'px');
+    if (top) document.documentElement.style.setProperty('--top-h', barH + top.offsetHeight + 'px');
     fitDrawer();
   }
   // On a PC the editor is a drawer down the right-hand side. It ends above the map's time bar (when the Map tab
@@ -228,6 +230,7 @@ window.App = (() => {
       Timeline.init();
       Gantt.init();
       DataTab.init();
+      Room.init();
       Photos.init().catch(err => console.warn('Photos failed to load', err));
       Sync.init();
     } catch (e) {
@@ -311,11 +314,11 @@ window.App = (() => {
     // A new release installs as a new worker. If nothing is being edited the page reloads itself so every file
     // is from the same release; otherwise a toast offers Reload.
     let reloading = false;
+    const isBusy = () => (window.Editor && Editor.isOpen()) || (window.MapView && MapView.isPicking()) || Store.room().kept === 'window' || Store.room().busy; // (31.5: a change that is only in this window)
     const hadWorker = !!navigator.serviceWorker.controller; // false on the very first visit: the files on screen are already the newest
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloading || !hadWorker) return;
-      const busy = (window.Editor && Editor.isOpen()) || (window.MapView && MapView.isPicking());
-      if (!busy) { reloading = true; Log.add('reload', 'a new version of the app was installed'); location.reload(); }
+      if (!isBusy()) { reloading = true; Log.add('reload', 'a new version of the app was installed'); location.reload(); }
       else { const t = UI.h('div', { class: 'toast' }, 'A new version of Chrono Map is ready. ', UI.h('button', { class: 'small', onclick: () => location.reload() }, 'Reload')); document.getElementById('toast-host').append(t); }
     });
     navigator.serviceWorker.register('sw.js').then(reg => {
@@ -325,15 +328,15 @@ window.App = (() => {
         if (!nw) return;
         nw.addEventListener('statechange', () => {
           if (nw.state === 'installed' && navigator.serviceWorker.controller && !reloading) {
-            const busy = (window.Editor && Editor.isOpen()) || (window.MapView && MapView.isPicking());
-            if (busy) { const t = UI.h('div', { class: 'toast' }, 'A new version of Chrono Map is ready. ', UI.h('button', { class: 'small', onclick: () => location.reload() }, 'Reload')); document.getElementById('toast-host').append(t); }
+            if (isBusy()) { const t = UI.h('div', { class: 'toast' }, 'A new version of Chrono Map is ready. ', UI.h('button', { class: 'small', onclick: () => location.reload() }, 'Reload')); document.getElementById('toast-host').append(t); }
           }
         });
       });
     }).catch(e => console.warn('Service worker not registered', e));
   }
 
-  return { init, showTab, fitDrawer, currentTab, newMarker, isEink, backHTML, gotoMarker, back, size: getSize, isCompact: () => document.body.classList.contains('compact') };
+  return { init, showTab, fitDrawer, fitLayout, currentTab, newMarker, isEink, backHTML, gotoMarker, back, size: getSize, isCompact: () => document.body.classList.contains('compact') };
 })();
 
-document.addEventListener('DOMContentLoaded', App.init);
+// (when the spare store has been looked into: 31.5; without store.js at once, so that `init` can say what is wrong)
+document.addEventListener('DOMContentLoaded', () => (window.Store ? Store.ready(App.init) : App.init()));

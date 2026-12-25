@@ -23,23 +23,47 @@ window.Editor = (() => {
   function setBase(m) { base = m ? copyOf(m) : null; seen = m ? Store.plainText(m, true) : ''; savedSnapshot = m ? snapshot(base) : ''; arrived = false; }
   const slim = d => d && Object.assign({}, d, { moves: undefined, mirrors: undefined }); // worked out from the facts: no need to keep them twice more
   // An unsaved edit is kept in this browser as it is typed, so that it survives the app being stopped in the
-  // background. It is removed as soon as the marker is saved or the editor is closed.
+  // background. It is removed when the marker has been saved somewhere (31.5), or the editor is closed.
   const DRAFT_KEY = 'chronomap.draft';
   let pendingDraft = (() => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch (e) { return null; } })(); // read once, at start-up
-  let draftTimer = null;
+  let draftTimer = null, noRoom = false; // noRoom: the edit being typed could not be kept, and he has been told
+  let unstored = null; // { id, base }: a marker whose last save is stored nowhere, or not yet (31.5), and what was stored of it before. The copy kept here is then all there is of that save
+  let draftAt = 0, draftSays = ''; // the time of the last change in the kept copy (always later than the edit saved last, even if the clock is set back), and what the copy says
   function persistDraft() {
     clearTimeout(draftTimer); draftTimer = null;
     if (pendingDraft) return; // start-up has not yet decided what to do with the one found
+    // `only`: the last save is nowhere but in this window (or still on its way). What is stored of the marker is then older
+    // than that save, or not there at all: at the next start everything since then counts as his own change.
+    const room = Store.room(), only = room.kept === 'window' || room.busy, typed = !!draft && isDirty();
+    if (!only) unstored = null;
+    const copy = typed ? draft : unstored && Store.marker(unstored.id);
+    const was = !copy ? null : unstored && unstored.id === copy.id ? unstored.base : base;
     try {
-      if (draft && isDirty()) localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), id, isNew, draft: slim(draft), base: slim(base), news, openFacts: [...openFacts] }));
-      else localStorage.removeItem(DRAFT_KEY);
-    } catch (e) { /* ignore */ }
+      const says = copy ? JSON.stringify(slim(copy)) : '';
+      // (only written once more, at a reload say: it keeps its time, or an old copy would pass for newer than what was saved since)
+      if (copy && (says !== draftSays || draftAt <= Store.lastEdit())) draftAt = Math.max(Date.now(), draftAt + 1, Store.lastEdit() + 1);
+      draftSays = says;
+      if (copy) localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: draftAt, id: copy.id, isNew: isNew || only, draft: slim(copy), base: slim(was), news: typed ? news : null, openFacts: [...openFacts] }));
+      else if (!room.busy) localStorage.removeItem(DRAFT_KEY);
+      noRoom = false;
+    } catch (e) {
+      if (noRoom || !copy) return;
+      noRoom = true;
+      UI.toast('There is no room left to keep what you are typing in case the app is closed. Press Save soon.', 'error');
+      Log.add('warn', 'an unsaved marker edit could not be kept: ' + e.message);
+    }
   }
   const persistSoon = () => { if (!draftTimer) draftTimer = setTimeout(persistDraft, 800); };
   // Start-up: put back the edit that was open when the app last stopped.
   function resume() {
-    const sv = pendingDraft; pendingDraft = null;
+    const sv = pendingDraft, old = sv && Store.marker(sv.id), room = Store.room();
+    // The markers on the screen are not the newest, or cannot be (31.5): it waits for the next start.
+    if (room.notice === 'unread' || (room.shut && sv && (sv.base ? !old || sv.base.updatedAt > old.updatedAt : !old && !sv.isNew))) return false;
+    pendingDraft = null;
     if (!sv || !sv.draft || draft) { persistDraft(); return false; }
+    // Saved since: after a crash an older kept copy can be on the disk still, beside newer data in the spare store (31.5).
+    if (sv.at <= Store.lastEdit()) { persistDraft(); return false; }
+    draftAt = sv.at || 0;
     if (!sv.isNew && !Store.marker(sv.id)) { persistDraft(); return false; } // the marker has since been deleted
     id = sv.id; isNew = !!sv.isNew && !Store.marker(sv.id); openFacts = new Set(sv.openFacts || []);
     draft = tidy(sv.draft); news = sv.news || null;
@@ -51,6 +75,7 @@ window.Editor = (() => {
       takeIn();
       if (!isDirty()) { draft = null; id = null; news = null; persistDraft(); return false; } // it had been saved after all
     }
+    draftSays = JSON.stringify(slim(draft));
     parked = false;
     safeRender();
     drawer.classList.remove('hidden');
@@ -106,6 +131,7 @@ window.Editor = (() => {
     new MutationObserver(syncView).observe(drawer, { attributes: true, attributeFilter: ['class'] });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistDraft(); });
     window.addEventListener('pagehide', persistDraft);
+    document.addEventListener('chrono-room', () => { if (unstored && Store.room().kept !== 'window') persistDraft(); }); // room after all: it is stored by now
     window.addEventListener('resize', () => { if (parked && !full()) unpark(); else syncView(); }); // the window grew into a PC layout
     // on a touch screen the box being typed in stays in view above the on-screen keyboard
     const keepInView = el => { if (el && drawer.contains(el) && el.matches('input, textarea, select') && touch()) el.scrollIntoView({ block: 'center' }); };
@@ -120,9 +146,13 @@ window.Editor = (() => {
       // A sync has put the other device's changes in place: keep editing, and take in what it changed in this marker,
       // unless the marker vanished. (The solver runs inside a sync, so its events come through here too.)
       if (Store.isApplyingSync()) {
-        if (isNew) return;
         const m = Store.marker(id);
-        if (!m) { UI.toast('This marker was deleted on another device', 'error'); draft = null; id = null; drawer.classList.add('hidden'); }
+        if (isNew) {
+          // Its save was stored nowhere here (31.5), or a crash has swallowed it, but it had reached Drive. From now on
+          // this is an ordinary edit of that marker: Save would add it twice, and Close would delete it everywhere.
+          if (!m) return;
+          isNew = false; base = tidy(draft.updatedAt === m.updatedAt ? copyOf(m) : inBoth(draft, copyOf(m))); seen = ''; arrived = true; takeInSoon();
+        } else if (!m) { UI.toast('This marker was deleted on another device', 'error'); draft = null; id = null; drawer.classList.add('hidden'); }
         else if (Store.plainText(m, true) !== seen) { arrived = true; takeInSoon(); }
         return;
       }
@@ -337,7 +367,7 @@ window.Editor = (() => {
     const name = drawer.querySelector('[data-bind="name"]');
     if (name) { name.focus(); name.select(); }
   }
-  function discardNew() { if (draft && isNew) Store.deleteMarker(id); }
+  function discardNew() { if (draft && isNew && !Store.marker(id)) Store.deleteMarker(id); } // (what mentions it; a marker that is stored is never "new")
   function isOpen() { return !!draft; }
   function cancel(force = false) {
     if (!force && isDirty() && !confirm(isNew ? 'Close without saving this new marker?' : 'Close without saving your changes?')) return;
@@ -362,7 +392,9 @@ window.Editor = (() => {
     if (news) news.saved = true;
     draft.name = draft.name.trim();
     draft.tags = (Array.isArray(draft.tags) ? draft.tags : String(draft.tags).split(',')).map(s => String(s).trim()).filter(Boolean);
-    const wasNew = isNew, data = draft;
+    persistDraft(); // the last words typed too, in case the save finds no room (31.5)
+    Store.lastEdit(draftAt);
+    const wasNew = isNew, data = draft, before = unstored && unstored.id === data.id ? unstored.base : base;
     draft = null; isNew = false; // the store event must not be taken for an outside change
     const cur = wasNew ? null : Store.marker(data.id);
     data.facts.forEach(f => {
@@ -370,11 +402,12 @@ window.Editor = (() => {
       (f.stops || []).forEach(s => { const ss = sf && (sf.stops || []).find(x => x.id === s.id); CALC.forEach(k => { if (ss && ss[k]) s[k] = ss[k]; else delete s[k]; }); });
     });
     const saved = wasNew ? Store.addMarker(data) : Store.updateMarker(data.id, data);
-    UI.toast('Saved');
+    Room.say('Saved');
     // stay open on the saved marker: derived dates, mirrored lines and time gaps refresh in place
     const scroll = drawer.querySelector('.drawer-body')?.scrollTop || 0;
     id = saved.id; draft = copyOf(saved); setBase(saved);
-    persistDraft(); // the kept copy goes at once: found at the next start it would be an edit from before this Save
+    unstored = { id, base: before }; // until the next line knows better
+    Store.settled().then(persistDraft); // the kept copy goes as soon as the save is safe: found at the next start it would be an edit from before this Save
     safeRender();
     const body = drawer.querySelector('.drawer-body'); if (body) body.scrollTop = scroll;
   }
@@ -1111,5 +1144,5 @@ window.Editor = (() => {
     return out;
   }
 
-  return { init, open, openNew, cancel, isOpen, isParked: () => !!draft && parked, changeBorderHere, park, unpark, resume };
+  return { init, open, openNew, cancel, isOpen, onMap, isParked: () => !!draft && parked, changeBorderHere, park, unpark, resume };
 })();

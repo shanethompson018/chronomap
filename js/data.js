@@ -20,8 +20,10 @@ window.DataTab = (() => {
     host = document.getElementById('data-page');
     Store.subscribe(redraw);
     document.addEventListener('chrono-sync', e => { if (e.detail && e.detail.state !== 'syncing') redraw(); });
+    document.addEventListener('chrono-room', () => { if (sub === 'backup' && roomShown !== roomNow()) redraw(); }); // (where a save went is known a moment after it: 31.5)
     host.addEventListener('focusout', () => setTimeout(() => { if (stale && !typing() && App.currentTab() === 'data') render(); }, 150));
   }
+  let roomShown = ''; const roomNow = () => { const r = Store.room(); return r.kept + r.notice; }; // what Library → Backup says about where the data is
   function show(which) { if (which) setSub(which); else render(); }
 
   const KIND_OPTS = [['pin', 'Pin'], ['area', 'Area'], ['path', 'Path']];
@@ -189,9 +191,9 @@ window.DataTab = (() => {
     const status = h('span', { class: 'muted' });
     fileInput.addEventListener('change', async () => {
       const files = [...fileInput.files]; fileInput.value = '';
-      let n = 0;
-      for (const f of files) { status.textContent = `Adding ${++n} of ${files.length}…`; try { await Photos.add(f); } catch (e) { UI.toast(`${f.name}: ${e.message}`, 'error'); } }
-      status.textContent = ''; UI.toast(`Added ${n} photo(s)`);
+      let n = 0, added = 0;
+      for (const f of files) { status.textContent = `Adding ${++n} of ${files.length}…`; try { await Photos.add(f); added++; } catch (e) { UI.toast(`${f.name}: ${e.message}`, 'error'); } }
+      status.textContent = ''; if (added) Room.say(`Added ${added} photo(s)`, `Added ${added} photo(s).`);
     });
     const grid = h('div', { class: 'photo-grid' });
     const list = Store.photos();
@@ -489,34 +491,42 @@ window.DataTab = (() => {
           const parsed = JSON.parse(reader.result);
           const r = Store.importJSON(reader.result, mode.value);
           const n = await Photos.importAll(parsed.photoData);
-          UI.toast(`Imported ${r.markers} markers, ${r.links} ties and ${n} photo(s)`);
+          const did = `Imported ${r.markers} markers, ${r.links} ties and ${n} photo(s)`, sent = (parsed.photoData || []).length;
+          Room.say(did, did + '.');
+          if (n < sent) UI.toast(`${sent - n} photo(s) from the file could not be stored on this device`, 'error');
         } catch (e) { UI.toast('Import failed: ' + e.message, 'error'); }
         file.value = '';
       };
       reader.readAsText(f);
     });
     const withPhotos = h('input', { type: 'checkbox', checked: true });
-    const exportBtn = h('button', { class: 'primary', onclick: async () => {
-      exportBtn.disabled = true;
-      try {
-        const data = JSON.parse(Store.exportJSON());
-        if (withPhotos.checked) data.photoData = await Photos.exportAll();
-        UI.download(`chronomap-${Dates.iso(Dates.today())}.json`, JSON.stringify(data, null, 1));
-      } catch (e) { UI.toast('Export failed: ' + e.message, 'error'); }
-      exportBtn.disabled = false;
-    } }, '⬇ Export JSON');
-    const size = (localStorage.getItem('chronomap.v1') || '').length;
+    const exportBtn = h('button', { class: 'primary', onclick: async () => { exportBtn.disabled = true; await exportFile(withPhotos.checked); exportBtn.disabled = false; } }, '⬇ Export JSON');
+    roomShown = roomNow();
+    const room = Store.room(), photos = (Photos.totalBytes() / (1024 * 1024)).toFixed(1) + ' MB of photos';
+    const saved = room.notice === 'unread' && room.kept === 'window' ? 'What you changed just now is not saved, and what you changed before that is not on the screen: the notice at the top says what to do. A file exported now holds only what is on the screen.'
+      : room.notice === 'unread' ? 'Your last changes are in a spare store on this device that did not answer when the app opened. They are not on the screen, and a file exported now does not hold them: open the app again first.'
+      : room.kept === 'here' ? `Everything is saved automatically in this browser (${Room.kb(room.used)} of data, ${Room.percent()}% of the room there is for it, plus ${photos}).`
+      : `Your data (${Room.kb(room.used)}, plus ${photos}) no longer fits in the usual place in this browser: see "Room for your data" below.`;
     return h('div', { class: 'data-section' },
       h('h2', {}, 'Backup & restore'),
       version, screenLine,
-      h('p', { class: 'hint' }, `Everything is saved automatically in this browser (${(size / 1024).toFixed(0)} KB of data plus ${(Photos.totalBytes() / (1024 * 1024)).toFixed(1)} MB of photos). Export a JSON file regularly to keep a copy, move between computers, or share a dataset.`),
+      h('p', { class: 'hint' }, `${saved} Export a JSON file regularly to keep a copy, move between computers, or share a dataset.`),
       h('div', { class: 'backup-row' },
         exportBtn, h('label', { style: { display: 'flex', gap: '4px', alignItems: 'center' } }, withPhotos, ' include photos'),
         h('button', { onclick: () => file.click() }, '⬆ Import JSON'), mode, file,
         h('span', { class: 'spacer' }),
         h('button', { onclick: () => { if (confirm('Load the sample dataset? This replaces your current data (export first if you want to keep it).')) Store.resetToSample(); } }, 'Load sample data'),
         h('button', { class: 'danger', onclick: () => { if (confirm('Delete ALL markers, ties, categories and link types?') && confirm('Really delete everything? Export first if unsure.')) Store.clearAll(); } }, 'Clear everything')),
-      h('p', { class: 'hint' }, 'An import counts as a change made now. With sync on, everything the file holds also replaces the same items on your other devices at the next sync, even where they were changed after the file was made.'));
+      h('p', { class: 'hint' }, 'An import counts as a change made now. With sync on, everything the file holds also replaces the same items on your other devices at the next sync, even where they were changed after the file was made.'),
+      Room.matters() ? h('div', {}, h('h2', { style: { marginTop: '22px' } }, 'Room for your data'), Room.info()) : null);
+  }
+  // Everything in one file; the Export button of the notice about a full storage (room.js) uses it too.
+  async function exportFile(withPhotos) {
+    try {
+      const data = JSON.parse(Store.exportJSON());
+      if (withPhotos) data.photoData = await Photos.exportAll();
+      UI.download(`chronomap-${Dates.iso(Dates.today())}.json`, JSON.stringify(data, null, 1));
+    } catch (e) { UI.toast('Export failed: ' + e.message, 'error'); }
   }
 
   function randomColor() { const hues = [0, 30, 60, 120, 180, 210, 260, 300]; return hslToHex(hues[Math.floor(Math.random() * hues.length)], 65, 55); }
@@ -527,5 +537,5 @@ window.DataTab = (() => {
     return '#' + [f(0), f(8), f(4)].map(x => Math.round(255 * x).toString(16).padStart(2, '0')).join('');
   }
 
-  return { init, show, editFactType, pickFactTypes, setSub };
+  return { init, show, editFactType, pickFactTypes, setSub, exportFile };
 })();

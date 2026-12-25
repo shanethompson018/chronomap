@@ -22,14 +22,15 @@ window.Sync = (() => {
   // ...of the shared part of a document only (a document read back from Drive also carries things that do not sync)
   // The order of the records in a list does not count either (26.5): each device keeps its own order (records
   // from elsewhere go to the end, an import moves some), and two devices holding the same records in a different
-  // order would otherwise each rewrite the Drive file at every sync. The order inside a record still counts,
-  // except a marker's `mirrors`: Facts.derive fills that list from the other markers, in the order they come.
+  // order would otherwise each rewrite the Drive file at every sync. The order inside a record still counts.
+  // Both documents come from Store without what the app works out (31.5), so a Drive file from a version that still
+  // wrote it is not rewritten for that alone.
   const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const sharedKey = doc => stable(['version', 'deleted', ...Store.syncCollections()].reduce((o, k) => {
     const v = doc[k];
     o[k] = !Array.isArray(v) ? v
       : k === 'deleted' ? v.slice().sort((a, b) => byText(`${a.coll}:${a.id}:${a.at}`, `${b.coll}:${b.id}:${b.at}`))
-        : v.map(r => (k === 'markers' && r && r.mirrors ? Object.assign({}, r, { mirrors: undefined }) : r)).sort((a, b) => byText(String(a.id), String(b.id)));
+        : v.slice().sort((a, b) => byText(String(a.id), String(b.id)));
     return o;
   }, {}));
   let status = { state: 'off', text: 'Sync off' }, lastError = null;
@@ -51,11 +52,12 @@ window.Sync = (() => {
     if (s < 86400) return `${Math.round(s / 3600)} h ago`;
     return `${Math.round(s / 86400)} d ago`;
   }
+  const signInAgain = () => 'The hour-long Google sign-in has run out. Tap Sync to renew it' + (Store.room().kept === 'window' ? '.' : '; your changes are kept here meanwhile.');
   function idleStatus() {
     if (!configured()) return setStatus('off', 'Sync not configured');
     if (!enabled()) return setStatus('off', 'Sign in to sync');
     if (!navigator.onLine) return setStatus('offline', 'Offline');
-    if (!hasToken()) return setStatus('signin', 'The hour-long Google sign-in has run out. Tap Sync to renew it; your changes are kept here meanwhile.');
+    if (!hasToken()) return setStatus('signin', signInAgain());
     setStatus('ok', 'Synced ' + timeAgo(Store.settings().driveLastSync));
   }
 
@@ -307,7 +309,7 @@ window.Sync = (() => {
       Log.add('sync', `${reason || 'sync'}: ` + (e.message === NEEDS_TAP ? 'waiting for a tap on Sync to renew the Google sign-in' : e.message === 'offline' ? 'offline' : 'FAILED after ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s: ' + e.message));
       if (!quiet) console.warn('Sync failed', e);
       if (e.message === 'offline') setStatus('offline', 'Offline');
-      else if (e.message === NEEDS_TAP) setStatus('signin', 'The hour-long Google sign-in has run out. Tap Sync to renew it; your changes are kept here meanwhile.');
+      else if (e.message === NEEDS_TAP) setStatus('signin', signInAgain());
       else if (!hasToken()) setStatus('signin', 'Sign in to sync');
       else setStatus('error', 'Sync failed');
       if (interactive && e.message !== 'offline') UI.toast('Sync: ' + e.message, 'error');

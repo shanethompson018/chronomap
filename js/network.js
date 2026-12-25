@@ -102,7 +102,7 @@ window.Network = (() => {
     if (!name || !name.trim()) return;
     const v = { name: name.trim(), centerId, degrees, layout, hiddenTypes: [...hiddenTypes], hiddenCats: [...hiddenCats], labels: $('net-labels').checked };
     const list = views().filter(x => x.name !== v.name); list.push(v);
-    Store.setSetting('networkViews', list); renderViews(); $('net-views').value = v.name; UI.toast('View saved');
+    Store.setSetting('networkViews', list); renderViews(); $('net-views').value = v.name; Room.say('View saved');
   }
   function deleteView() {
     const name = $('net-views').value; if (!name) return;

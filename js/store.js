@@ -1,4 +1,6 @@
-/* Single source of truth for all data. Saved to localStorage on every change.
+/* Single source of truth for all data. Saved to localStorage on every change; what does not fit there goes into a
+ * spare store in IndexedDB (31.5, see "where it is stored"). What the app works out itself, and every empty box, is in
+ * memory only (see "what is stored").
  *
  * Marker:   { id, name, kind:'pin'|'area'|'path', categoryId, color, icon, summary, description,
  *             fields:{k:v}, start, startLabel, end, endLabel, moves:[Move], sources, tags:[] }
@@ -237,18 +239,208 @@ window.Store = (() => {
     d.relations.forEach(r => { if (!has('sources', r.sourceId)) r.sourceId = null; });
   }
 
-  function load() {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) { S = normalize(JSON.parse(raw)); return; }
-    } catch (e) { console.warn('Could not read saved data', e); }
-    S = normalize(SampleData.create());
-    S.settings.sampleUntouched = true;
-    save();
+  // ---------- what is stored (31.5) ----------
+  // In memory every record has all of its boxes, and a marker also carries what the app works out from the facts.
+  // Neither is written out, to the storage, to Drive or to an exported file: it was most of the data (a route once more
+  // for everyone who travels it). `normalize` puts the empty boxes back and Facts.derive works out the rest. Every
+  // version since data version 3 does both when it reads a document, so a device that still runs an older one can read
+  // this, and this one reads what an older one wrote.
+  // So a box that is missing means an EMPTY box, for good: in normMarker, normFact, normStop and normRelation an empty
+  // default may never become something else. `keep` names the boxes that are always written: those where a missing one
+  // would not come back empty (without `facts` a marker would even be taken for one of version 2, and converted).
+  const isEmpty = v => v == null || v === '' || (typeof v === 'object' && !Object.keys(v).length);
+  function lean(rec, keep, leave = []) {
+    const o = {};
+    for (const k of Object.keys(rec)) if (keep.includes(k) || !(leave.includes(k) || isEmpty(rec[k]))) o[k] = rec[k];
+    return o;
   }
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); }
-    catch (e) { UI.toast('Could not save: ' + e.message, 'error'); }
+  function leanFact(f) {
+    const o = lean(f, ['id', 'typeId']);
+    if (o.stops) o.stops = o.stops.map(s => lean(s, ['id', 'kind', 'at']));
+    return o;
+  }
+  const leanMarker = m => Object.assign(lean(m, ['id', 'name', 'kind'], Facts.WORKED_OUT.marker), { facts: (m.facts || []).map(leanFact) });
+  function leanDoc(d) { // shares its parts with `d`: to be written out or cloned, not changed
+    const o = Object.assign({}, d, { markers: d.markers.map(leanMarker), relations: d.relations.map(r => lean(r, ['id', 'from', 'to', 'part'])) });
+    for (const k of Facts.WORKED_OUT.doc) delete o[k];
+    return o;
+  }
+
+  // ---------- where it is stored (31.5) ----------
+  // The usual place is localStorage. A browser allows 5,242,880 characters there for all keys together, names included
+  // (measured in Chrome, 24 Dec 2026); a write that does not fit changes nothing. The data leaves the last part free for
+  // the small things that must always fit: the edit being typed (editor.js), the sign-in (sync.js), the problems log.
+  // Data that does not fit goes, whole, into a spare store in IndexedDB. That has room for far more, but it only answers
+  // a moment later, so it is not the usual place. Every start looks there first (`look`), and `load` puts the two together.
+  // A copy in the spare store is on the disk once it is written. localStorage is not: Chrome puts it on the disk a while
+  // after the save (a minute with little data, half an hour and more with much; a reload does not hurry it). So after a
+  // crash the usual place can be from long ago, and with it the note in it about the spare store. Therefore
+  // - the note names the copy it speaks of, by its time: a copy the note does not know yet is newer than the note;
+  // - when the data fits again, the spare store gets the same data as well, and keeps it for a day.
+  const LIMIT = 5242880, FREE = 500000, ROOM = LIMIT - FREE;
+  const SPARE_DB = 'chronomap-spare', KEEP = 86400000;
+  const SPARE_KEY = 'chronomap.spare'; // the note: '1' and a time: the copy of that time is the newest data; '2' and a time: the usual place is newer than every copy up to then
+  let used = 0;            // the characters the data takes
+  let kept = 'here';       // where the last save went: 'here' (the usual place), 'spare', or 'window' (neither took it: it is only in memory)
+  let refused = '';        // the browser's words when the usual place refused for another reason than lack of room
+  let notice = '';         // about the start: 'unread' (the spare store did not answer) or 'gone' (it should have held something)
+  let shut = false;        // the spare store holds (or may hold) something that could not be read at this start: it is left as it is, for the next start
+  let found = null;        // what the spare store held at the start, until `load` has taken it in
+  let inSpare = false;     // the newest data is in the spare store, or on its way there
+  let next = null, job = null, putting = false; // the copy to write next ({ rec }; rec null = empty it), the run that sees to it, and whether that is the newest data, nowhere else yet
+  let stamp = 0;           // the time of the last copy; each is later than the one before, even if the clock is set back
+  let edited = 0;          // the time of the edit that the editor saved last. It goes with every copy: see `resume` in js/editor.js
+  let known = '', knownMark = null; // the text in the usual place as this window last read or wrote it, and what tells it from any other text (worked out when it is needed)
+
+  const readKey = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  function setNote(kind, time) { // (no room even for that: without a note the next start takes the copy for newer, and joins the two)
+    try { localStorage.setItem(SPARE_KEY, kind + String(time)); } catch (e) { try { localStorage.removeItem(SPARE_KEY); } catch (e2) { /* no storage at all */ } }
+  }
+  const markOf = text => { let n = 0; for (let i = 0; i < text.length; i++) n = (n * 31 + text.charCodeAt(i)) | 0; return text.length + ':' + n; };
+  // One operation on the spare store, each on a connection of its own (Android closes one that is left open).
+  function spareDo(mode, fn) {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open(SPARE_DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('data');
+      r.onerror = () => rej(r.error);
+      r.onsuccess = () => {
+        const db = r.result;
+        try {
+          const t = db.transaction('data', mode, { durability: 'strict' }), q = fn(t.objectStore('data'));
+          t.oncomplete = () => { db.close(); res(q.result); };
+          t.onabort = () => { db.close(); rej(t.error || new Error('stopped')); }; // (every failure ends here)
+        } catch (e) { db.close(); rej(e); }
+      };
+    });
+  }
+  // But not for ever. (Counted in steps: when the tablet slept in between, the store may answer before time is called.)
+  const within = (asked, ms) => new Promise((res, rej) => {
+    let steps = ms / 500;
+    const clock = setInterval(() => { if (--steps <= 0) { clearInterval(clock); rej(new Error('no answer')); } }, 500);
+    asked.then(res, rej).then(() => clearInterval(clock));
+  });
+  // Start-up. The spare store is asked while the other scripts are still being read, so that nobody has to wait for it.
+  // The app starts when it has answered (`ready`). If that takes too long, or ends in an error twice, it starts from what
+  // the usual place holds, and the spare store is `shut`: nothing is written there, and no picture is deleted for having no
+  // record (js/photos.js). He is told at once when the note says that it holds the newest data; otherwise when its answer
+  // comes and says so. After an error it is asked again every ten seconds: a full disk or a busy tablet can pass.
+  function look() {
+    const key = readKey(SPARE_KEY) || '', kind = key[0], time = +key.slice(1) || 0;
+    const newest = rec => !!rec && (kind !== '2' || rec.at > time); // (also without a note, or when it does not know this copy yet: see above)
+    const ask = () => spareDo('readonly', s => s.get('data')), later = ms => new Promise(res => setTimeout(res, ms)).then(ask);
+    const asked = ask().catch(() => later(1000));
+    return within(asked, kind === '1' ? 10000 : 3000).then(rec => {
+      const at = rec ? rec.at : 0;
+      stamp = Math.max(time, at);
+      if (kind === '1' && at < time) { notice = 'gone'; setNote('2', time); } // the newest data never arrived
+      if (newest(rec)) { found = rec; inSpare = true; edited = rec.edited || 0; setNote('1', at); }
+      else if (rec && Date.now() - time > KEEP) toSpare(null);
+    }, e => {
+      shut = true;
+      if (kind === '1') notice = 'unread';
+      Log.add('warn', `the spare store${kind === '1' ? ' with the last changes' : ''} could not be read: ${(e && e.message) || e}`);
+      const answered = rec => {
+        if (newest(rec)) notice = 'unread';
+        else if (kind !== '1') { shut = false; stamp = Math.max(time, rec ? rec.at : 0); }
+        if (kept === 'window' && !shut) save(); else went(kept);
+      };
+      const again = () => { later(10000).then(answered, again); };
+      asked.then(answered, again);
+    });
+  }
+  const looked = look();
+  const ready = fn => { looked.then(fn); };
+  // What the usual place held (`d`, read from `text`) and what the spare store held, put together.
+  function withSpare(d, text, late) {
+    const s = normalize(JSON.parse(late.text));
+    // As a rule nothing has been saved in the usual place since: the spare store simply holds the newer data.
+    if (!d || d.settings.sampleUntouched || late.after === markOf(text || '')) return s;
+    // Otherwise (a second window, a version without a spare store in between, a crash that left an older text there) both
+    // may have changes: joined as a sync does. Settings carry no time: they come from the one that was changed last.
+    const last = [...d.deleted.map(t => t.at), ...SYNC_COLLS.flatMap(coll => d[coll].map(r => r.updatedAt || 0))].reduce((a, b) => Math.max(a, b), 0);
+    return normalize(Object.assign(Sync.mergeDocs(s, d), { settings: (last > late.at ? d : s).settings }));
+  }
+
+  function load() {
+    const text = readKey(KEY), late = found;
+    let d = null, took = false;
+    found = null; used = (text || '').length; known = text || ''; knownMark = null;
+    try { if (text) d = normalize(JSON.parse(text)); } catch (e) { console.warn('Could not read saved data', e); }
+    if (late) {
+      try { d = withSpare(d, text, late); took = true; Log.add('info', `took the last changes from the spare store (${Math.round(late.text.length / 1024)} KB)`); }
+      catch (e) { Log.add('warn', 'could not make sense of the data in the spare store: ' + (e && e.message)); notice = 'unread'; shut = true; inSpare = false; }
+    }
+    if (!d) {
+      S = normalize(SampleData.create());
+      S.settings.sampleUntouched = true;
+      save();
+      return;
+    }
+    S = d;
+    if (took) kept = 'spare';
+    if (took || used > ROOM * 0.8) save(true); // it may fit now: a version before 31.5 stored several times as much
+  }
+  function save(atStart = false) { // (at the start what does not fit is where it was found, and stays there)
+    const text = JSON.stringify(leanDoc(S));
+    let fits = text.length <= ROOM;
+    used = text.length; refused = '';
+    if (fits) {
+      try { localStorage.setItem(KEY, text); }
+      catch (e) { fits = false; if (!/quota/i.test(e.name + e.message)) refused = e.message || e.name; }
+    }
+    if (!fits) {
+      if (atStart) return;
+      if (shut) { went('window'); return; }
+      inSpare = putting = true;
+      toSpare(text);
+      setNote('1', stamp);
+      return;
+    }
+    if (inSpare) { // the first save that fits again
+      inSpare = putting = false;
+      toSpare(text);
+      setNote('2', stamp); // (after the data itself, never before it)
+    }
+    known = text; knownMark = null;
+    went('here');
+  }
+  // Put a copy into the spare store; without a text: empty it. `after` in the copy tells which text it followed in the
+  // usual place: the one this window knew there. If another window has saved something there since, the next start sees
+  // that and joins the two. One run at a time; of several copies only the last one counts.
+  function toSpare(text) {
+    if (text) { stamp = Math.max(stamp + 1, Date.now()); if (!knownMark) knownMark = markOf(known); }
+    next = { rec: text ? { at: stamp, after: knownMark, edited, text } : null };
+    if (job) return;
+    job = (async () => {
+      let ok = false;
+      while (next) {
+        const rec = next.rec; next = null;
+        ok = await within(spareDo('readwrite', s => (rec ? s.put(rec, 'data') : s.delete('data'))), 8000).then(() => true, e => { Log.add('warn', 'the spare store refused: ' + (e && (e.message || e.name))); return false; });
+      }
+      job = null;
+      if (putting) { putting = false; went(ok ? 'spare' : 'window'); } // (not so when a later save has found room in the usual place)
+    })();
+  }
+  function went(where) {
+    if (where !== kept) {
+      kept = where;
+      const size = `${Math.round(used / 1024)} KB`;
+      if (where === 'here') Log.add('info', `the data (${size}) fits in the storage again`);
+      else Log.add('warn', `the data (${size}) ${refused ? 'was refused by the storage: ' + refused : 'does not fit in the storage'}; ${where === 'spare' ? 'kept in the spare store' : 'NOT SAVED, it is only in this window'}`);
+    }
+    document.dispatchEvent(new CustomEvent('chrono-room')); // the notice above the tabs: js/room.js
+  }
+  // For the screen. `shut`: see above. `busy`: a save is still on its way to the spare store. `settled` waits for it and tells where the
+  // last save went; every message that says "saved" waits for that (Room.say).
+  const room = () => ({ used, max: ROOM, kept, busy: putting, refused, notice, shut });
+  const settled = () => (putting ? job.then(settled) : Promise.resolve(kept));
+  const noticeSeen = () => { notice = ''; went(kept); };
+  const lastEdit = at => { if (at) edited = Math.max(edited, at); return edited; };
+  // The markers that take the most room: [{ id, size, lines }]; `lines` is what their borders and routes take of it.
+  function biggest(n) {
+    const len = v => (v ? JSON.stringify(v).length : 0);
+    return S.markers.map(m => ({ id: m.id, size: len(leanMarker(m)), lines: m.facts.reduce((sum, f) => sum + (f.where ? len(f.where.coords) + len(f.where.extent) : 0), 0) }))
+      .sort((a, b) => b.size - a.size).slice(0, n);
   }
   function commit(evt) {
     Facts.derive(S); // Begins/Ends, locations and ties follow from facts
@@ -790,7 +982,7 @@ window.Store = (() => {
   }
 
   // ---------- backup ----------
-  function exportJSON() { return JSON.stringify(S, null, 2); }
+  function exportJSON() { return JSON.stringify(leanDoc(S), null, 2); }
   function importJSON(text, mode = 'merge') {
     const hadFacts = S.markers.flatMap(m => factIdsOf(m).map(fid => [fid, m.id]));
     const obj = normalize(JSON.parse(text));
@@ -986,10 +1178,10 @@ window.Store = (() => {
   }
 
   // ---------- sync support ----------
-  // The part of the data that is shared between devices (settings stay on each device).
+  // The part of the data that is shared between devices (settings stay on each device), in the form it is stored in.
   function exportSyncDoc() {
-    const doc = { version: S.version || 2, deleted: clone(S.deleted) };
-    SYNC_COLLS.forEach(coll => { doc[coll] = clone(S[coll]); });
+    const d = leanDoc(S), doc = { version: S.version || 2, deleted: clone(S.deleted) };
+    SYNC_COLLS.forEach(coll => { doc[coll] = clone(d[coll]); });
     return doc;
   }
   // Replace the shared collections with a merged document, keeping this device's settings.
@@ -1003,12 +1195,13 @@ window.Store = (() => {
     try { commit({ type: 'all', sync: true }); } finally { applyingSync = false; }
   }
   const isApplyingSync = () => applyingSync;
-  // Normalise a document from elsewhere (an older sync file) without touching the live state.
-  const normalizeDoc = obj => { const keep = S; const d = normalize(obj); S = keep; return d; };
+  // Normalise a document from elsewhere (an older sync file) without touching the live state. The result is in the form
+  // of exportSyncDoc, so that the two can be compared: only what somebody entered counts, not what the app worked out.
+  const normalizeDoc = obj => { const keep = S; const d = normalize(obj); S = keep; return leanDoc(d); };
   const syncCollections = () => SYNC_COLLS.slice();
 
   return {
-    load, subscribe, notify, uid, otherNames, allNames, nameAt, nameLine, tagOf, displayName, matchesName, otherNamesShown, NAME_KINDS,
+    ready, load, room, settled, noticeSeen, lastEdit, biggest, subscribe, notify, uid, otherNames, allNames, nameAt, nameLine, tagOf, displayName, matchesName, otherNamesShown, NAME_KINDS,
     markers, categories, linkTypes, factTypes, links, sources, photos, relations, settings, marker, category, linkType, factType, link, source, photo, relation, linksOf, displayColor, displayIcon,
     setSettings, sourceLabel, markerSourceIds, sourceUseCount, photoUsers, addPhoto, updatePhoto, deletePhoto,
     refKey, parseRefKey, sameRef, factRef, slotOwner, refExists, slotValue, slotRange, isPinned, isUndetermined, derivedInfo, setPinned, setUndetermined, pinValue,

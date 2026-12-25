@@ -10,7 +10,8 @@
   --danger: #e5484d;
   --radius: 8px;
   --fs: 1;                 /* the Size setting (A− / A+ in the top bar): every letter, box and button follows it */
-  --top-h: 48px;           /* measured height of the top bar (it wraps onto two lines when the size is large) */
+  --bar-h: 0px;            /* measured height of the notice about a full storage, above the top bar (js/room.js) */
+  --top-h: 48px;           /* measured: down to the end of the top bar (it wraps onto two lines when the size is large) */
   --side-w: min(calc(280px * var(--fs)), 44vw);
   --drawer-w: min(calc(460px * var(--fs)), 100vw);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -62,6 +63,16 @@ label { display: block; }
 .pad { padding: 12px; }
 .spacer { flex: 1; }
 h2, h3, h4 { margin: 0; }
+
+/* ---------- the notice about a full storage (31.5), above everything but dialogs ---------- */
+.room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex: none; padding: 6px 14px; background: var(--bg3); border-bottom: 1px solid var(--border); font-size: calc(13px * var(--fs)); }
+.room-bar > span { flex: 1 1 calc(300px * var(--fs)); min-width: 0; }
+.room-bar.spare, .room-bar.window, .room-bar.unread, .room-bar.gone { border-bottom: 3px solid var(--danger); }
+body.eink .room-bar { background: #fff; border-bottom: 3px solid #000; }
+.room-info p { margin: 0 0 10px; }
+.room-info h3 { font-size: calc(14px * var(--fs)); margin: 14px 0 6px; }
+.room-info ul { margin: 0; padding-left: 20px; }
+.room-info li { margin-bottom: 8px; }
 
 /* ---------- top bar ---------- */
 .topbar {
@@ -263,7 +274,7 @@ body.eink .info .tie-row, body.eink .info .fact-list li { margin: 2px 0 6px; }
    Parked = hidden with the work kept, while the map is used or looked at. */
 .drawer {
   --ed-pad: max(14px, calc((100% - calc(1000px * var(--fs))) / 2));
-  position: fixed; inset: 0; z-index: 1500; background: var(--bg2);
+  position: fixed; inset: var(--bar-h) 0 0; z-index: 1500; background: var(--bg2);
   display: flex; flex-direction: column;
 }
 .drawer.parked { display: none; }
