@@ -42,7 +42,8 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   sync (`withSpare`). `edits`: see the kept edit under js/editor.js.
 - **The note about it** is `chronomap.spare` in localStorage. '2' and a time: the usual place is as new as every copy up
   to then. '1', a time, '/' and another: the copy of the first time is the newest data and does not fit in the usual
-  place, which is as new as every copy up to the second. A copy that is not later than that holds nothing new and is left
+  place, which is as new as every copy up to the second. With '/1' at the end (31.13) the usual place has been saved since,
+  and no copy knows that. A copy that is not later than the second time holds nothing new and is left
   aside. (Without the second time it was joined when the newest one never arrived, with a full disk, and a Network view
   that he had removed came back.) The second time must never claim more than is known: a start that finds the newest copy
   missing writes '2' and the second time, for another window may be writing that copy at this moment; and a window that
@@ -54,9 +55,99 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   counts as the newest; the log then says "the storage was behind, as after a crash or a power cut". Never remove the
   copy, and never simply believe the note: in random runs with crashes each of the two brought back data from long
   before. Every start looks into the spare store, while the scripts still load (a few thousandths of a second); the app
-  starts through `Store.ready(App.init)`. (For C3: so the last save is there too when the usual place cannot be read.
-  But `look` leaves the copy aside when the note says that the usual place is as new, also with a '1'; and a start that
-  puts the sample data in place saves it, into both.)
+  starts through `Store.ready(App.init)`.
+- **What can be read at the start (31.13).** Nothing is written before it is known what both places hold. `look` only
+  looks: the note, the copy, the list of what lies aside. `weigh` has `decide` say what to go on with, and puts aside what
+  cannot be read. `load` puts the data in place. What it has to write, and whatever a later step of the start saves, waits
+  until that has come to its end (`load(true)`, `started`: js/app.js). `readDoc` is the only way in: a text without a list `markers` is
+  no Chrono Map data, and whatever fails in `normalize` makes the whole text unreadable (one record left out would take
+  everything that points to it along, `cleanReferences`, and the next sync would tell the other device). For the same reason
+  `checkRecords` refuses what `normalize` would drop without a word, or make a new, empty record of: an entry that is nothing
+  or has no id, a time gap without both ends, a participant without a role or a marker, a stop without a place that
+  `normStop` can use. And what `normalize` lets pass, but no start survives: a marker whose name is no text, Network views
+  that are no list. **Before adding to that, be sure that no version ever wrote such a thing**: he could not get at his data
+  any more. (Tried with what all 43 earlier versions stored and exported, and with every save in the random tests.) And what
+  the app saves has to pass it: `touch` and `normFact` give an id to whatever comes without one, and `updateRelation` refuses
+  a time gap that would lose an end. A slip in a caller would lock him out at the next start otherwise.
+  `sound` asks the same of what comes in from elsewhere, before it is put in place: the result of a sync, and an import.
+  Otherwise the next start would refuse what the app has let in itself. `decide`:
+
+  | The usual place | The copy | The app goes on with |
+  |---|---|---|
+  | good | nothing newer | the usual place; the copy is not even parsed (the ordinary start) |
+  | good | newer, good | both together (`withSpare`) |
+  | good | newer, cannot be read | the usual place; notice 'older'; the copy is put aside |
+  | empty or cannot be read | good | the copy, whatever the note says; notice 'copy' when it is as new as the last save, 'older' when it may not be |
+  | empty or cannot be read | neither | nothing: `stopped`, and js/rescue.js takes the place of the app |
+  | nothing, no note, nothing aside | nothing | the first start: the sample data, saved only when the spare store has answered |
+
+  Sample data that nobody has touched is not his, nor is an app that he has started empty on the page of js/rescue.js:
+  `sampleUntouched` stands for both. Neither is ever a reason to pass over something that cannot be read. When the copy holds
+  only that, and a crash has brought back an older text of his in the usual place, `withSpare` takes his, with the notice
+  'older'. A first start at which the spare store is silent may be none: it sets `driveCareful`.
+- **What lies aside** is in the spare store beside the copy: `aside:<time>` (small: when, why, how large, `told`, `last`) and
+  `text:<time>` (`{ usual, spare }`). A start reads only the small ones (`Store.asides()`). While there is one, no picture is
+  deleted for having no record. `told: false` brings the notice 'older' back at every start until he presses OK. `begun`: the
+  app did not come up with it (`giveUp`). `bare`: the app went on without the settings in it; `takeIn` brings back those that
+  he has not set since. `back`: data has come in meanwhile (out of Drive, from a file, or the other one of two copies), but
+  this may hold later changes, and the notice says so. (`tell` sets both, for `settle` and `stillEmpty`. When he starts with an
+  empty app it sets `told` instead, for that has a line of its own.) `readAgain` and `takeIn` join it with his data as a sync does: what was
+  changed last counts, and an import is a change. So before that the question says how many markers and other entries stay as
+  they are here (`staysHere`). It is only removed when `onDisk()` says that the joined data is in the spare store: localStorage alone can be
+  from before after a crash. `removeAside(at, rest, last)` keeps the one of two texts that still cannot be read, with the
+  notice 'older' for it, and otherwise ends that notice when it was about this entry. An older version does not see these
+  entries, and leaves them.
+- **`stopped`**: as long as it stands, `S` is an empty document with his settings if they can still be told, `save` returns
+  at once, `room()` says `shut`, and `Sync.run` does nothing. When the spare store answers after all, `stopped.answered` is set
+  and js/rescue.js starts the app again in the same page (`Store.ready(App.init)` a second time: everything in `init` before
+  the stop must bear being called twice).
+- **`giveUp`**: `readDoc` was content, but a later step of `App.init` fails over something in the data (one odd point in a
+  border is enough). Before 31.13 that was a line "Start-up error" and no way out. Now it is the same state, `begun`: what
+  runs already finds an empty document and `shut`. Nothing has been written then, not even dates that were worked out before
+  that step, so both copies are as they were. `stopped.copy` is what the other one of the two places holds, when that is not
+  the same and has something of his in it (one odd point in the usual place, say, and a good second copy; after a crash the
+  older state): the app may open with it, so the page offers it. Both texts go into what is put aside and into the file. `init` is not called again in that page. Library → Backup lets the same
+  version try it again too, for the reason can have been a passing one (a file that was not loaded): the question says that it
+  is the same version, and what he has is saved as a file first. If the app does not come up empty either, which he has
+  started with after this (`empty`), the fault is most likely in the app itself: the page says so, and his own data lies aside.
+- **`settle(doc, …)`** is the only way on from there: it puts aside what could not be read, puts `doc` in place with his own
+  settings, and answers false when another window or a late answer has changed something meanwhile. The records keep their
+  times, so a later sync brings what is newer in Drive. No room to put it aside: an error with `aside`, and nothing has
+  happened; no room for the new data: everything is put back. His settings: all of them, or each one that can be read by
+  itself (`settingsIn`). When the app did not come up (`begun`), it may be a setting that it trips over: then only the simple
+  ones and the Network views go along, and with an empty app none (`takeIn` brings them back). Sync is off afterwards with an
+  empty app, and with a backup file or the other copy when the app did not come up: most likely the same data is in Drive, and a sync would
+  bring it back. From then on (`going`) a late answer of the spare store is left to the next start.
+- **`startedEmpty`** (a setting, this device only): the time at which he started with an empty app because his own data could
+  not be opened. That lies aside and is not on the screen, and the line above the tabs says so (`empty` in js/room.js). The app
+  starts empty but for the categories and tie types of a first start, or he could hardly enter anything. Not with the sample
+  data: its markers would be among his own when those are back, here and in Drive. As long as it stands (`emptyNow`):
+  - The categories and types that come with the app have the same ids in his own data. What he does with them here must not
+    count against what he has made of them: `timeFor` gives such a change a time just above 0, which is the time of a type as
+    it came. So it holds against such a one, in Drive or on another device (with a time below 0 the next sync undid it), and
+    one that he has ever changed counts for more. They cannot be deleted here (`comesBack`; js/data.js says so): with a record
+    of it, "Parent of" would go from his own data too, with all its ties, and without one it would be back at the next start.
+    `tombstone` leaves no record of them either (`forNow`), for "Clear everything" and an import that replaces. (Outside the
+    empty app that still takes them out of his data in Drive: C10.) A record with a real time is his own version already, out
+    of Drive perhaps: that is changed and deleted as always. What this cannot tell apart: a role that he takes out of a type of
+    the app here is gone from his own data too, if he had never changed that type.
+  - Six tie types have two ids (31.12). `emptyDoc` takes the one that his own data has, or a fact type of the app that he
+    changes here would bring the other one along, and "Parent of" would stand there twice.
+  - What he enters is later than the start of the empty app, whatever the clock says. An import keeps the times of the file, for
+    it is his own data that comes back, older perhaps than what lies aside; only what replaces something later gets a new time.
+    "Clear everything" makes the app as it was at its start, and "Load sample data" is not offered.
+  - A second window that still shows the empty app opens again when his data is back in the first one (`backElsewhere`,
+    js/app.js). Its next save would write over that.
+  `stillEmpty` ends it: when nothing lies aside any more, and when markers are here that he has not entered here (`came`: in
+  `replaceSyncDoc` and `importJSON`; `emptySince` for two copies joined at the start; and any from before that time). Then
+  what lies aside gets `back`. While the spare store is silent, nobody knows what lies aside: the time is negative until then.
+  And `takeIn` ends it, unless what is taken in was itself put aside in such an app: then his own data still lies there.
+- **`careful()`**: something on this device could not be read, and no sync has come through since. The setting
+  `driveCareful` (this device only) keeps that in mind. It is set by `settle`, at a start at which one of the two copies could
+  not be read or something lies aside, and by `removeAside`. It survives the joining of the two copies after a crash, and only
+  the end of a complete sync lifts it. Without it a file in Drive that cannot be read either would be replaced by an older
+  state (js/sync.js).
+- A made-up document for a test needs `markers: []`; `{ version: 3 }` alone counts as unreadable.
 - **A spare store that does not answer at the start** (within 10 seconds when the note says '1', otherwise 3), or answers
   with an error twice, a second apart: the app starts from the usual place, and the spare store is `shut`
   (`Store.room().shut`): nothing is written there, no picture is deleted for having no record, and data that does not
@@ -510,6 +601,10 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   old one with its time in `goesOn`; Save notes them all. The window it came from may still be open and go on typing.
   Both simpler ways lost words when two windows were open and a crash followed: one time for all edits (as in 31.5), and
   one name in two windows (`t_random_two.py` in the test tools).
+- The marker of a kept edit is not there: the edit is dropped only if the data has the marker on record as deleted
+  (`Store.isDeleted`). Otherwise the data went back to an older state (31.13), and the edit is offered as a new marker. For
+  the same reason a `base` that is newer than the saved marker does not count: every fact missing there would look as if
+  the other device had removed it.
 - `resume` joins what the saved marker has gained since; for an edit without a `base` (kept by a version before 31.1, or
   of a new marker) `inBoth` makes a cautious one. A new marker can be in Drive already, although no save of it is stored
   here: when a sync brings it, the draft stops being new at once. Otherwise Save adds the marker a second time, and Close
@@ -727,13 +822,45 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   nothing goes to Google), then call `Sync.run` with `driveSync` on. Two devices are two saved copies of
   `chronomap.v1`, swapped with `Store.load()` and `Store.notify({ type: 'all' })`.
 
+- `peek(mode)` (31.13) only looks at what is in Drive, for the page of js/rescue.js: it makes, changes and deletes nothing,
+  neither there nor here. A sign-in given there is not kept unless it is his own account, or he goes on with what is there
+  (`keepSignIn`): otherwise the next sync would send his data to the account he only looked at.
+- `run` does nothing while `Store.stopped()`. And as long as `Store.careful()`, a data file in Drive that cannot be read is
+  most likely the same data as what could not be read here, or newer: then nothing is written there at all, and the sync
+  ends with an error that says so (`held`). In every other case such a file is still replaced (C4). A sync also ends like
+  that, careful or not, when it would bring in an entry that the next start refuses (`Store.sound`). Way out if the file in
+  Drive is damaged for good: delete `chronomap-data.json` there. Library → Sync says so, for a device that shows his own data,
+  and says whether a newer version of the app is likely to help (`held` is 'damaged' when the file is cut off). The problems
+  log has the reason.
+- `syncPhotos` deletes no image in Drive as long as something lies aside on this device, or may do so because the spare store
+  is silent (31.13), as `Photos.prune` does here.
+
+## js/rescue.js
+
+- The page that stands in place of the app when `Store.load()` answers false (31.13). What it may do goes through `Store`:
+  `stopped`, `settle`, `unreadFile`, `readFile`. One way at a time (`act`); its answer stands under its button. "Open again" is
+  never switched off, whatever hangs: breaking off does no harm at any point. It never shows or logs the words of
+  `JSON.parse`, which quote the data, nor those of `normalize`, which are for a programmer: those are in the small print and
+  in the file.
+- The file ("Save as a file", `toFile`; Library → Backup uses it too): `{ notRead: 1, begun, usual, spare, why, version, at,
+  log, photoData, markers: 'see usual and spare' }`.
+  `markers` is no list on purpose: a version that does not know such a file refuses it instead of importing nothing.
+  Import (Library → Backup) and "Go on with a backup file" take it when they can read one of the two texts.
+- For `begun` it has a heading and words of its own ("The app does not open"): most likely only a corrected version helps
+  then, and the questions say what happens if the app does not open with the other data either. With `stopped.copy` there is
+  one way more, "Go on with the other copy…".
+
 ## js/room.js
 
 - The notice `#room-bar` stands above the top bar. `App.fitLayout` measures it into `--bar-h`; `--top-h` is down to the
   end of the top bar, the notice included; the full-screen editor begins at `--bar-h`. Its states: `near` (80, 90, 95%;
   put away with ✕, remembered in `chronomap.roomSeen`), `spare`, `window` (NOT SAVED), `unread` (the spare store did not
   answer at the start, so the last changes are not on the screen), `both` (these two at once; without Export, because
-  importing that file later would put older data over the newer), `gone` (the spare store holds less than it should).
+  importing that file later would put older data over the newer), `gone` (the spare store holds less than it should),
+  `copy` and `older` (31.13: one of the two copies could not be read; `older` when changes may be missing, and with a text of
+  its own when data has come in while something lies aside, `room().back`). The line `empty` (31.13: his own data is not on
+  the screen) is no notice of the store: it comes from the setting `startedEmpty`, also while the spare store is silent. It has
+  words of its own then: what lies aside, and whether that is damaged, is not known yet.
   Their order: NOT SAVED, then what the start found, then `spare` with its "nothing is lost", then `near`.
 - Open in the list of the heaviest markers closes the box and leaves the question to `Editor.open`, as everywhere (31.6).
 - `Room.say(saved, done)` waits for `Store.settled()`; `Room.info()` is the text of "What can I do?" and of Library →
@@ -752,8 +879,12 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   removes its overlay.
 - Written with `durability: 'strict'` (31.7): on the disk before the marker that shows the picture is saved.
 - A failed write is told by `onabort` only: at `onerror` the transaction does not know its error yet, and callers got
-  `null` (31.5). `prune` deletes nothing at a start where the spare store did not answer: the record of a picture may
-  be in there.
+  `null` (31.5). `prune` deletes nothing at a start where the spare store did not answer, nor while something lies aside
+  (31.13): the record of a picture may be in there. It goes at a later start then.
+- `exportAll(true)` and `putAll` work without `init` (js/rescue.js): the first gives every picture, also those without a
+  record, the second only writes. Both give up after 20 seconds without an answer, because the picture store lies in the
+  same IndexedDB as the spare store: when one is silent, the other one often is too. A picture that cannot be read is left
+  out of a file, and its id goes into the list `bad`: he is told how many there are.
 
 ## js/log.js
 
@@ -770,6 +901,12 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 
 - Start (31.5): `Store.ready(App.init)`, a moment after the page is there, when the spare store has answered. So that an
   E-ink screen shows no dark page in that moment, a line at the top of `index.html` sets `body.eink` from the stored text.
+- `init` ends early when `Store.load()` answers false (31.13): the page of js/rescue.js, and the service worker, so that a
+  corrected version still comes in and reloads the page. The map, the editor, the picture library and the sync are not
+  started then. `init` can come a second time in the same page. If a later step fails and there is data of his,
+  `Store.giveUp` brings the same page. The last step is `Store.started()`: only from there on is anything saved, so a new step
+  of the start goes before it. "Start-up error" is left for a start without the map library, or without his data. In the
+  second case the map may work all the same, so `started` is called there, too: what he enters is saved.
 - Size: `App.size()`, `chronomap.size`. Sidebar fold: `chronomap.side`. Session restore: `chronomap.session`
   (12 hours) through each tab's `getState` / `setState`.
 - `gotoMarker` / `backHTML`: the trail when a tied name is tapped in a marker's information.

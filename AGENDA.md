@@ -16,8 +16,9 @@ cross items off as they land. We go through it one item at a time.
   **built 25 Dec 2026** (version 00:42); not checked on the Boox. For 31.10 and 31.11 both devices must have opened the new
   version. What was noticed on the way stands at the end of 31.11. **31.12 (a tie type that comes with the app did not
   stay renamed or deleted) built 25 Dec 2026** (version 15:43); not checked on the Boox. Both devices must have opened the
-  new version. The rest of the report waits for him; its own order is at the top of the report, and questions D1 to D7 need
-  his answers.
+  new version. **31.13 (data that could not be read at the start was replaced by the sample data) built 26 Dec 2026**
+  (version 18:04); not checked on the Boox. The rest of the report waits for him, C4 first; its own order is at the top of
+  the report, and questions D1 to D7 need his answers.
 - **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
   error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
   the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are built
@@ -2526,7 +2527,7 @@ repair should be the facts lost when he saves after a sync, he said: "Yes, start
   * If the clock of a device is set back, what he changes next can lose against an older change in a sync, because the
     later time wins.
   * For C3: if the spare store answers but its data makes no sense, the bar says "Open the app again" at every opening,
-    and that does not help then.
+    and that does not help then. (Repaired with 31.13.)
 
 **31.6 to 31.11: the faults noticed while building 31.5.** Told about them at the end of 31.5 (the report has
 two of them: 31.6 is A2 and A3, 31.8 is the first half of C11), he said: "Go ahead and fix them" (24 Dec 2026). Six
@@ -2726,7 +2727,7 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
   * For C6 (two windows): words typed in one window and not saved are not offered at the next start when the other
     window, with nothing open in the editor, is closed after it.
   * For C3: since 31.7 the spare store always holds the last save. But a start that cannot read the data puts the sample
-    data into both places, so the good copy has to be read before anything is written.
+    data into both places, so the good copy has to be read before anything is written. (Repaired with 31.13.)
 
 - [x] **31.12 A tie type that comes with the app keeps the name he gives it, and stays away when he deletes it.**
   **What is wrong.** The app goes by the name of the ten tie types it comes with ("Parent of", "Spouse of", "Member of",
@@ -2819,3 +2820,158 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
     glides. The drawing is right when he comes back.
   * In 2 of 900 made-up stories of two devices one of them keeps the grade of an undated field that is gone. It shows
     nowhere.
+
+- [x] **31.13 When the app cannot read its data at the start, nothing is overwritten.** (C3 in the report.)
+  **What is wrong.** The app keeps the data in two places on a device: the usual one and the spare store (31.5, 31.7). When it
+  cannot read the usual one, it takes that for the very first start. Tried on 25 Dec 2026 in the version of 15:43, with
+  made-up records in a real Chrome and 24 kinds of damage:
+  * Each time the markers were gone from the screen, the picture was deleted, and nothing was said.
+  * In 15 of the 24 the sample data was also saved over both copies, even when the one in the spare store was good. One time
+    gap of an odd form is enough.
+  * In a separate try an unsaved edit, the saved Network views and the sign-in to Drive were lost too.
+  * When the spare store answers but what it holds makes no sense, the notice says "Open again" at every start, which does
+    not help then.
+
+  It should be rare. But one fault in a future version of the app could set it off on both devices at once.
+
+  **31.13 as planned** ("Yes, build it", 25 Dec 2026):
+  * **One of the two copies can be read:** the app goes on with that one by itself. A line above the tabs says so, and whether
+    later changes may be missing.
+  * **Neither can be read:** the app stops at a page that says "Your data could not be read. It is still on this device, just
+    as it was." However often he opens it, nothing is overwritten, no image is deleted and nothing goes to Drive.
+  * **A true first start** still shows the sample data.
+  * His ways out on that page: **Open again** (if the fault was in the app, a corrected version brings everything back as it
+    was). **Save as a file**, for safety and for a repair. **Go on with what is in Google Drive, or with a backup file**: the
+    app first says how many markers it holds and when they were last changed, then asks; a backup keeps its old dates, so a
+    later sync does not undo what is newer in Drive. **Start with the sample data**, if he has neither.
+  * Whatever he chooses, the data that could not be read stays on the device, and its images with it. In Library → Backup he
+    can then save it as a file, let the app try again, or remove it. If trying again works, it is joined with his data the
+    way a sync does it.
+  * **Decided: a single entry that makes no sense makes its whole copy count as unreadable.** If the app left it out,
+    everything in other markers that points to it would go too, and the next sync would carry that to the other device.
+  * Not covered: a damaged file in Drive is still overwritten by a sync (C4, the next item). And if a faulty version reads
+    the data wrongly without noticing, only automatic dated backups (E1 in the report) would help.
+
+  **31.13 as built** (26 Dec 2026): as planned, but for one thing. **The last way out starts with an empty app, not with the
+  sample data.** He may enter markers there until a corrected version comes. With the sample data its 15 markers would have
+  been among his own when those are back, here and in Google Drive, and he would have had to delete them one by one. An
+  independent review showed it. The categories and tie types of a first start are there. A line above the tabs says that his
+  own data is not on the screen and is kept, until it is back; then what he has entered is added to it. (A true first
+  start shows the sample data as before.) And:
+  * **What he does in the empty app does not count against his own data.** The categories and types that come with the app are
+    in both. He can change them there, and the change stays; but where he had changed one himself before, his own version
+    counts again when it is back. They cannot be deleted there, and a message says so. "Clear everything" makes the empty app
+    as it was at its start and takes nothing from his own data. A backup that he imports there keeps the dates in the file, so
+    what is newer elsewhere wins. "Load sample data" is not offered there. (Two reviews found that "Clear everything" or a
+    deleted tie type there would otherwise have taken his own fact types and ties away, in Google Drive too.)
+  * **When he has gone on with what is in Google Drive, with a backup file or with the other copy**, a line above the tabs says
+    that this may be older than what the app could not open, until he presses OK. If the page comes back after that, it says
+    that what was put aside before is still there, and that it is not in the file he can save then.
+  * "Try to read it again" under Library → Backup adds the later changes, and brings back his settings, except where he has
+    set something else since. It asks first, and says how many markers and other entries stay as they are here because he has
+    changed, imported or deleted them after that, and how he gets the others if he wants those.
+  * If his data is back in one window, another window that still shows the empty app opens again by itself.
+  * If the data is cut off or damaged itself, page and line say so, and do not promise that an update will help.
+  * **What cannot be read is put aside before anything takes its place**, in the spare store, beside the second copy. A start
+    reads only a small entry about it. It stays there until he removes it, however many versions of the app come after it,
+    and so do all images on the device, also one that no marker shows.
+  * **What counts as "makes no sense":** an entry that is nothing, or that has lost its hidden number or what it is about (a
+    time gap with one end only, a role with nobody in it, a stop without a place). The app never writes such a thing. To be
+    sure that good data is never taken for unreadable, this was tried with the data and the backup files of all 43 earlier
+    versions, and with every save in the random tests; another session tried half-filled entries and odd imports. And a slip
+    in a later version cannot save such an entry any more. If the page should come up after this update all the same, nothing
+    is lost: the file from "Save as a file" shows what the app stumbles over, and a corrected version opens the data as before.
+  * **The same check for what comes in from elsewhere.** A sync or an import that would bring in such an entry is refused and
+    changes nothing. Otherwise the next start would have ended at the page.
+  * **A page also when the app can read the data but does not open with it.** One odd corner in a border was enough for that.
+    Before, there was only a line "Start-up error" then, and no way out. The page says that most likely only a corrected
+    version helps. He can go on with something else meanwhile; if the app does not open with that either, the page is back.
+  * **Nothing is saved before the start has come to its end**, not even dates that were worked out on the way. So both copies
+    are still as they were when that page comes. If they are not the same, one more way out is offered: "Go on with the other
+    copy". (Another session that had looked at the same fault pointed to both. One value damaged in one of the two copies,
+    tried 1,496 times: the app opened all the same, took the good copy by itself, or stopped and offered the good one.)
+  * **The second copy can be slow to answer.** If the usual place cannot be read then, the page says that the app is still
+    waiting for that copy, and the app opens by itself as soon as it comes and is good. If he has gone on with something
+    else by then, the two are joined at the next start.
+  * **When there is no room to put it aside** (a full disk), nothing happens until he has saved it as a file. Then the app
+    asks once more, and says what is only in that file. If one of the two copies can be read in that case, he can go on with
+    that one.
+  * **A file in Google Drive that cannot be read either stays as it is** until a sync has come through after that. Nothing is
+    synced meanwhile; the app says so, and Library → Sync says what he can do. The reviews found several ways in which the
+    next sync would otherwise have put older data in the place of that file, and deleted images in Drive for good.
+  * "Go on with what is in Google Drive" only looks there first. He can look at another account; only when he goes on with
+    what is there does the app sync with that account. He is told when one of several files there cannot be read.
+  * Sync is off until he signs in again after "Start with an empty app", and after a backup file when the app did not open
+    with his data: most likely the same data is in Drive, and a sync would bring it straight back.
+  * As long as something lies aside on a device, that device deletes no image in Google Drive either.
+  * "Try to read it again" may be pressed with the same version of the app too: what kept it from opening can have been
+    something passing. It says that it is the same version, and saves what he has as a file first.
+  * "Save as a file" holds both copies to the letter, all images on the device and the problems log. "Import JSON" and "Go
+    on with a backup file" take such a file too, as soon as a version of the app can read it. The versions before refuse it,
+    and change nothing. One image that cannot be read no longer keeps the others out of a file, here and in "Export JSON";
+    the app says how many are missing.
+  * "Open again" can always be pressed, also when Google Drive or the storage of the device does not answer.
+  * His settings stay as they are when they can still be read (size, E-ink, the account, the saved Network views), if need be
+    each one by itself.
+  * A kept edit that was not saved yet is offered as always. If the data has gone back to an older state that does not know
+    the marker, the edit is offered as a new marker; before, it was dropped.
+  * If only one of two copies that lie aside can be read later, that one is joined and the other one stays, and the line says
+    that later changes may be missing.
+  * While the page stands, a new version of the app still comes in by itself. So once a fault in the app is corrected, "Open
+    again" is enough.
+
+  **Tested** with made-up `T-` records in a real Chrome, on pages of their own, away from his data and from the live site:
+  * **Every state of the two copies** (good, cut off, odd, empty, missing, one newer than the other): what the app goes on
+    with, what it says, and what is left of both texts and of the images. The page with each of its buttons, a pretend Drive,
+    files, two windows, a second copy that is slow, silent, failing or full, Chrome killed in the middle, a corrected version
+    that arrives while the page stands: 812 single checks, at PC size and at the size of the Boox with E-ink.
+  * **Every single value of a data file damaged once** (2,784 times): never an empty screen, and never a page without a way
+    on. And one value damaged in only one of the two copies, or in both (4,488 times): the app opens, takes the good copy, or
+    stops with both as they were and offers the good one.
+  * **Made-up stories** of damage, crashes and versions with faults, on one device and on two over a pretend Drive that is
+    damaged too. After each step: is everything still there that was there before, on the device, in Drive, aside or in a
+    file he saved? 56,083 stories in the last round, none with a loss. Then the protections were taken out one at a time
+    (24 of them): the tests noticed each one.
+  * **Good data is never taken for unreadable:** the data and the backup files as each of the 43 earlier versions made them,
+    267 states out of 30 versions one after the other, and every save in all the random tests.
+  * **An ordinary start is as fast as before,** with few and with many markers, and everyday use is the same: 1,890 random
+    steps with syncs, compared with the released version one by one, showed no difference.
+  * **Everything that was checked for 31.5 to 31.12 once more**: 100 tests. One complained, about an unsaved edit that is
+    offered again. The released version does the same, step for step, and it is as it should be: a second window still had
+    those words open as its own unsaved edit. The test expected something else, and has been corrected.
+  * **An independent review**, seven times, by one who knew only the code, with tests of its own. The first four each found
+    ways in which something of his could still have been lost or replaced after a damage, above all in Google Drive at the
+    next sync, and that the sample data would have been mixed in. The fifth and the sixth found no difference in everyday
+    use; after a damage the sixth found that the next sync undid what he had changed in the app's own types in the empty
+    app. The seventh found nothing by which data could be lost, and four sentences or lines that were wrong or missing in rare
+    cases. All of that is repaired, except for what stands below. The last of these repairs, about 30 lines, were tested but not
+    looked at once more by the reviewer. Another session checked the change as well, with tests of its own, and found
+    nothing wrong.
+  Not checked on the Boox, with real Google sign-in, or with his own data.
+
+  **Taking it back:** by itself, tried on a copy. The versions before do not see what lies aside: they leave it there, but
+  delete the images that no marker shows. So first look under Library → Backup whether something lies there, and save it as
+  a file.
+
+  **Noticed on the way, not repaired.** The same in the versions before:
+  * **On a new device, "Clear everything" pressed before the first sign-in takes the fact types, tie types and categories out
+    of the data in Google Drive at that sign-in; every fact becomes a "Note", on the other device too.** Tried with the
+    version of 25 Dec, 15:43. Until it is repaired (with C10 in the report): on a further device sign in first; the sample
+    data gives way by itself. The README says so now; before, it recommended that button for the sample data.
+  * Every import doubles the list of what was deleted: 20 entries are 5,120 after eight imports without a sync in between. It
+    only takes room, and the next sync makes it single again. (Found by another session.)
+  * A Network view that is saved in a session in which the spare store does not answer can be gone after a crash.
+  * When both places are empty and the note about them is gone too, that is a first start for the app. Images that are still
+    on the device are deleted then.
+  * For C4: the ordinary sync still replaces a file in Drive that cannot be read. Once it no longer does, he needs a button
+    for a file that is damaged for good; until now the way out is to delete `chronomap-data.json` in the Drive folder by hand.
+    And images that no marker shows are deleted in Drive at once, not moved to the bin.
+
+  Small, and only in the empty app, which is new:
+  * A marker that he puts, in the empty app, into a category that he has deleted in his own data has no category when that
+    is back; and a category that he deleted there more than half a year ago is there again. A role that he adds there to a
+    type of the app that he had changed himself before is gone then; whoever was entered in it stays in the fact, without the
+    name of the role. And a role that he takes out of a type there is gone from his own data too, if he had never changed that
+    type.
+  * "Remove it" for his own data in the empty app ends that protection for his types: from then on this is an ordinary app,
+    and "Clear everything" before a sign-in does there what the first point says.

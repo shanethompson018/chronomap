@@ -48,8 +48,22 @@ open copies of the app show a "Reload" notice.
 * **After a crash or a power cut** everything you had saved is there, as long as the disk of the device is not full.
   Chrome itself puts saves on the disk only minutes later, so the app also puts each one into the spare store, where it
   is safe at once.
-* It opens with a sample dataset (the American founding era). Replace it any time with
-  **Data → Clear everything** or **Load sample data**.
+* **If the app cannot read your data** when it opens, it takes the second copy, the one in the spare store, and a line
+  above the tabs says so. If it can read neither, it stops at a page that says so. It changes nothing then, deletes no
+  image and sends nothing to Google Drive, however often you open it. On that page you can open the app again (a
+  corrected version of the app reads the data as before), save the data and your images as a file, or go on with what is
+  in Google Drive, with a backup file, or with an empty app. What could not be read stays on the device, and you find it
+  under Library → Backup: there the app can try to read it again later, and joins it with your data. If the app cannot
+  read the file in Google Drive either, it leaves that as it is and does not sync; Library → Sync then says what you can do.
+  The same page comes when the app can read the data but does not open with it. If the second copy is not the same then,
+  you can go on with that one, too.
+* **In an empty app that you have started from that page**, a line above the tabs says that your own data is not on the
+  screen. What you enter there is added to your own data when that is back. The categories and types that come with the app
+  can be changed there, but not deleted. Where you had changed one yourself before, your own version counts again then.
+* The first time it opens it shows a sample dataset (the American founding era). Replace it any time with **Library →
+  Backup → Clear everything** or **Load sample data**. **On a further device, do not clear anything before its first sync:**
+  sign in to Google Drive there, and the sample data gives way to your own by itself. (Clearing first takes your fact types,
+  tie types and categories out of the data in Google Drive. To be repaired: C10 in `docs/review-2026-12-24.md`.)
 
 ## Same data on every device: Google Drive sync
 
@@ -736,6 +750,7 @@ js/gantt.js       Gantt tab (chosen markers as bars over one time axis)
 js/data.js        Library tab
 js/photos.js      photo library (images in IndexedDB), picker, lightbox
 js/sync.js        Google Drive sync (sign-in, Drive folder, per-record merge, photos)
+js/rescue.js      the page in place of the app when the data on the device cannot be read, and the ways on from there
 js/log.js         problems log (loaded first; errors, background and restart record, shared through Drive)
 js/config.js      deployment settings (Google client ID)
 js/version.js     release stamp (written by tools/stamp_release.py before each commit; shown in Library → Backup)

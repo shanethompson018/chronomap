@@ -56,6 +56,8 @@ https://shanethompson018.github.io/chronomap/ (GitHub Pages, branch `main`, publ
   and mirrored facts are **derived** by `Facts.derive` on every change and are never stored or synced. Every save also
   goes into a spare store (IndexedDB `chronomap-spare`), for after a crash, and data that no longer fits in localStorage
   is only there; so a message that something was saved goes through `Room.say`, never straight to `UI.toast`.
+- Data that cannot be read is never written over, and never taken for no data (31.13): it stays, or is put aside in the spare
+  store first. While `Store.stopped()` stands (js/rescue.js), nothing may be saved, deleted or sent.
 - In a sync the later `updatedAt` wins. Every change and deletion of a record gets its time from `touch` / `tombstone` in
   `js/store.js`, never from `Date.now()`.
 - A tie type that comes with the app is recognised by its id (`Store.tieIds('Parent of')`), never by its name: he may rename it.
@@ -111,6 +113,7 @@ https://shanethompson018.github.io/chronomap/ (GitHub Pages, branch `main`, publ
 | `js/data.js` | Library tab: Sync, Time gaps, Sources, Images, Categories, Fact types, Tie types, Markers, Backup, Problems log |
 | `js/sync.js` | Google Drive sync |
 | `js/photos.js` | The image library (IndexedDB), chooser, lightbox |
+| `js/rescue.js` | The page in place of the app when the data could not be read at the start, and the ways on from there |
 | `js/log.js` | The problems log each device keeps (loaded first) |
 | `js/isbn.js`, `js/sample.js`, `js/config.js`, `js/version.js` | Book lookup, the sample data, the Google client ID, the release stamp |
 | `sw.js` | Offline cache for the live app |
