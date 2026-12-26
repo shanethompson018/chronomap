@@ -1,1 +1,1 @@
-window.ChronoVersion = '2026-12-25 15:43'; // written by tools/stamp_release.py
+window.ChronoVersion = '2026-12-26 18:04'; // written by tools/stamp_release.py

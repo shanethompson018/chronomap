@@ -67,22 +67,24 @@ window.Photos = (() => {
   // Bring the pictures held ready in line with the Photo records: load what is new, drop what has no record.
   // Only the first run reads the whole store; later runs touch just the pictures that changed. Returns true when
   // anything was loaded or dropped.
+  // (Nothing is dropped while its record may be in data that could not be read: a spare store that did not answer, 31.5, or
+  // something that lies aside, 31.13. It goes at a later start then.)
   let loadedAll = false;
   async function prune() {
     if (!available) return false;
-    const known = new Set(Store.photos().map(p => p.id));
+    const known = new Set(Store.photos().map(p => p.id)), keep = Store.room().shut || Store.asides().length > 0;
     let changed = false;
     if (!loadedAll) {
       const all = await tx('readonly', s => s.getAll());
       for (const rec of all || []) {
-        if (!known.has(rec.id) && Store.room().shut) continue; // its record may be in the spare store, which could not be read (31.5)
+        if (!known.has(rec.id) && keep) continue;
         if (!known.has(rec.id)) { await tx('readwrite', s => s.delete(rec.id)); forget(rec.id); continue; }
         if (!cache.has(rec.id)) { remember(rec.id, rec.blob, rec.thumb); changed = true; }
       }
       loadedAll = true;
       return changed;
     }
-    for (const id of [...cache.keys()]) if (!known.has(id)) { await tx('readwrite', s => s.delete(id)); forget(id); changed = true; }
+    for (const id of [...cache.keys()]) if (!known.has(id) && !keep) { await tx('readwrite', s => s.delete(id)); forget(id); changed = true; }
     for (const id of known) if (!cache.has(id)) { const rec = await tx('readonly', s => s.get(id)); if (rec) { remember(id, rec.blob, rec.thumb); changed = true; } }
     return changed;
   }
@@ -149,29 +151,38 @@ window.Photos = (() => {
   const thumb = id => (id && cache.get(id)) ? cache.get(id).thumbUrl : null;
   function totalBytes() { return Store.photos().reduce((s, p) => s + (p.bytes || 0), 0); }
 
-  const blobToDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
-  async function exportAll() {
-    if (!available) return [];
-    const all = await tx('readonly', s => s.getAll());
+  const blobToDataURL = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+  // (`every`: the ones without a record too. js/rescue.js asks for that: there is no data then, and the library is not started.
+  // Nor is it known then whether the picture store answers at all.) `bad` takes the ids of those that cannot be read.
+  async function exportAll(every = false, bad = []) {
+    if (!available && !every) return [];
+    const asked = tx('readonly', s => s.getAll()), all = await (every ? Store.within(asked, 20000) : asked);
     const known = new Set(Store.photos().map(p => p.id));
     const out = [];
-    for (const rec of all || []) if (known.has(rec.id)) out.push({ id: rec.id, data: await blobToDataURL(rec.blob), thumb: rec.thumb ? await blobToDataURL(rec.thumb) : null });
+    for (const rec of all || []) if (every || known.has(rec.id)) {
+      try { out.push({ id: rec.id, data: await blobToDataURL(rec.blob), thumb: rec.thumb ? await blobToDataURL(rec.thumb) : null }); } catch (e) { bad.push(rec.id); }
+    }
     return out;
   }
   async function importAll(list) {
     if (!available || !Array.isArray(list)) return 0;
+    const n = await putAll(list);
+    await prune();
+    Store.notify({ type: 'photos' });
+    return n;
+  }
+  // The pictures of a file into the picture store; answers how many went in.
+  async function putAll(list) {
     let n = 0;
     for (const it of list) {
       if (!it || !it.id || !it.data) continue;
       try {
         const blob = await (await fetch(it.data)).blob();
         const tb = it.thumb ? await (await fetch(it.thumb)).blob() : blob;
-        await tx('readwrite', s => s.put({ id: it.id, blob, thumb: tb }));
+        await Store.within(tx('readwrite', s => s.put({ id: it.id, blob, thumb: tb })), 20000);
         remember(it.id, blob, tb); n++;
-      } catch (e) { console.warn('Could not import photo', it.id, e); }
+      } catch (e) { console.warn('Could not import photo', it.id, e); if (e && e.message === 'no answer') break; } // (the next one would wait as long)
     }
-    await prune();
-    Store.notify({ type: 'photos' });
     return n;
   }
 
@@ -286,5 +297,5 @@ window.Photos = (() => {
     const m = UI.modal({ title: 'Photo', body, width: '900px' });
   }
 
-  return { init, add, remove, putBlob, getBlob, hasBlob, url, thumb, totalBytes, exportAll, importAll, pick, edit, view, thumbEl, isReady: () => ready };
+  return { init, add, remove, putBlob, getBlob, hasBlob, url, thumb, totalBytes, exportAll, importAll, putAll, pick, edit, view, thumbEl, isReady: () => ready };
 })();

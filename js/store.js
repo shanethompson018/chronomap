@@ -36,14 +36,35 @@ window.Store = (() => {
   // The time of a change (31.11): later than that of what it changes, also when the clock of this device was set back or
   // the one of another device is ahead. In a sync the later time wins, so an earlier one would undo the change.
   const later = (...than) => Math.max(Date.now(), ...than.map(t => (+t || 0) + 1)); // (+: a file from elsewhere can hold a text there)
+  const isDeleted = (coll, id) => S.deleted.some(t => t.coll === coll && t.id === id); // (on record as deleted, whatever is there now)
   const goneAt = (coll, id) => Math.max(0, ...S.deleted.filter(t => t.coll === coll && t.id === id).map(t => t.at));
+  // While he works in an app that he has started empty (`startedEmpty`, 31.13), his own data, which will come back, has the same
+  // categories and types that come with the app. What he does with those meanwhile must not count against what he has made of them:
+  // a change gets a time just above 0, which is the time of a type as it came. So it holds against such a one (in Drive, on another
+  // device, in an older text after a crash), and one that he has ever changed counts for more. And none of them can be deleted there
+  // (`comesBack`): with a record of it, it would go from his own data too, and without one it would be back at the next start.
+  // (`at`: the time of what is here. A real one means that it is his own version already, out of Drive perhaps: that is changed
+  // and deleted as always.)
+  let appIds = null;
+  const comesWithApp = id => (appIds || (appIds = new Set([normalizeDoc({ version: VERSION }), SampleData.create()].flatMap(d => ['categories', 'linkTypes', 'factTypes'].flatMap(k => (d[k] || []).map(r => r.id)))))).has(id);
+  const emptyNow = () => !!S && S.settings.startedEmpty > 0;
+  const real = at => at > 1e9; // (not the 0 of a type as it came, nor the little more of one that he has changed in the empty app)
+  const forNow = (id, at) => emptyNow() && !real(at) && comesWithApp(id);
+  const comesBack = r => !!r && forNow(r.id, r.updatedAt);
+  function timeFor(id, ...than) {
+    const at = Math.max(...than.map(t => +t || 0));
+    return forNow(id, at) ? at + 1 : later(at, S && S.settings.startedEmpty); // (and what he enters there is later than its start, whatever the clock says)
+  }
   // Mark a record as changed now; any data change also means the sample data is no longer pristine.
-  function touch(rec, was) { if (rec) rec.updatedAt = later(rec.updatedAt, was); if (S) S.settings.sampleUntouched = false; return rec; }
+  // (Never one without an id, whatever hands it over: the next start would refuse all of his data for it, 31.13, `checkRecords`.)
+  const withId = r => { if (typeof r.id !== 'string' || !r.id) r.id = uid(); };
+  function touch(rec, was) { if (rec) { withId(rec); rec.updatedAt = timeFor(rec.id, rec.updatedAt, was); } if (S) S.settings.sampleUntouched = false; return rec; }
   // `was`: the time of the last change of what is removed, when it is no longer in its list
   // `both`: a tie type of which the app holds a second one that he is not shown (31.12, Facts.spareTies): the deletion is marked,
   // so that this second one is not shown in its place now
   function tombstone(coll, id, was, both) {
     const r = (S[coll] || []).find(x => x.id === id);
+    if (forNow(id, (r && r.updatedAt) || was)) { S.settings.sampleUntouched = false; return; }
     S.deleted.push(Object.assign({ coll, id, at: later(was, r && r.updatedAt, goneAt(coll, id)) }, both ? { both } : {})); S.settings.sampleUntouched = false;
     // A tie type that comes with the app has two ids (31.12), and its deletion counts for both, unless the other one is there as
     // well: a device with an older version would add it anew under that.
@@ -131,7 +152,7 @@ window.Store = (() => {
   }
   function normFact(f) {
     const o = Object.assign({ id: uid(), typeId: 'ft_note', label: '', date: '', dateMin: '', dateMax: '', dateEnd: '', dateEndMin: '', dateEndMax: '', where: null, placeLabel: '', participants: [], details: {}, note: '', sourceId: null, page: '', confidence: '', reason: '' }, f || {});
-    o.where = normWhere(o.where);
+    withId(o); o.where = normWhere(o.where);
     if (!CONFIDENCE.includes(o.confidence)) o.confidence = '';
     // a range needs both ends; a lone bound is kept as typed but does not count as a range
     ['date', 'dateEnd'].forEach(k => { if (o[k + 'Min'] && o[k + 'Max'] && Dates.toDays(o[k + 'Min']) != null && Dates.toDays(o[k + 'Max']) != null && Dates.toDays(o[k + 'Min']) > Dates.toDays(o[k + 'Max'])) { const t = o[k + 'Min']; o[k + 'Min'] = o[k + 'Max']; o[k + 'Max'] = t; } });
@@ -290,7 +311,7 @@ window.Store = (() => {
     return o;
   }
 
-  // ---------- where it is stored (31.5, 31.7) ----------
+  // ---------- where it is stored (31.5, 31.7, 31.13) ----------
   // The usual place is localStorage. A browser allows 5,242,880 characters there for all keys together, names included
   // (measured in Chrome, 24 Dec 2026); a write that does not fit changes nothing. The data leaves the last part free for
   // the small things that must always fit: the edit being typed (editor.js), the sign-in (sync.js), the problems log.
@@ -301,16 +322,22 @@ window.Store = (() => {
   //   it on the disk a while after the save (a minute with little data, half an hour and more with much; a reload does not
   //   hurry it). So after a crash the usual place can be from long ago, and with it the note in it about the spare store.
   //   Therefore the note names the copy it speaks of, by its time: a copy the note does not know yet is newer than the note.
-  // Every start looks there first (`look`), and `load` puts the two together.
+  // Every start looks there first (`look`), then decides what to go on with (`decide`), and `load` puts it in place.
   const LIMIT = 5242880, FREE = 500000, ROOM = LIMIT - FREE;
-  const SPARE_DB = 'chronomap-spare';
-  const SPARE_KEY = 'chronomap.spare'; // the note: '2' and a time: the usual place is as new as every copy up to then; '1', a time, '/' and another: the copy of the first time is the newest data and does not fit in the usual place, which is as new as every copy up to the second
+  const SPARE_DB = 'chronomap-spare';  // in it 'data': the copy; 'aside:<time>' and 'text:<time>': data that could not be read at a start and was put aside (31.13)
+  const SPARE_KEY = 'chronomap.spare'; // the note: '2' and a time: the usual place is as new as every copy up to then; '1', a time, '/' and another: the copy of the first time is the newest data and does not fit in the usual place, which is as new as every copy up to the second. With '/1' at the end: the usual place has been saved since, and no copy knows that (31.13)
   let used = 0;            // the characters the data takes
   let kept = 'here';       // where the last save went: 'here' (the usual place), 'spare', or 'window' (neither took it: it is only in memory)
   let refused = '';        // the browser's words when the usual place refused for another reason than lack of room
-  let notice = '';         // about the start: 'unread' (the spare store did not answer) or 'gone' (it should have held something)
+  let notice = '';         // about the start: 'unread' (the spare store did not answer), 'gone' (it should have held something), 'copy' or 'older' (one of the two could not be read, and the other one was taken: as new as the last save, or perhaps not)
   let shut = false;        // the spare store holds (or may hold) something that could not be read at this start: it is left as it is, for the next start
-  let found = null;        // what the spare store held at the start, until `load` has taken it in
+  let found = null;        // what `look` found at the start: the note and the copy, until `load` is done with it
+  let plan = null;         // what `decide` made of it
+  let stopped = null;      // neither copy could be read (31.13): both texts, and why. Nothing is written as long as this stands, and js/rescue.js shows a page in place of the app
+  let held = null;         // while the app starts: what is to be written when that has come to its end (`started`), and the text of the copy
+  let lastTaken = 0;       // the time of the last change in the data that was taken, for the notice 'older'
+  let going = false;       // he has chosen what to go on with (`settle`), and the page is loaded anew at any moment: a late answer of the spare store is for the next start
+  let asides = [];         // what lies in the spare store because it could not be read: [{ at, version, why, size, marks, last, told }]
   let inSpare = false;     // the newest data is in the spare store, or on its way there
   let next = null, job = null, putting = false; // the copy to write next, the run that sees to it, and whether that is the newest data, nowhere else yet
   let refusedOnce = false; // the spare store did not take a copy: the log tells it once, not at every save
@@ -320,17 +347,18 @@ window.Store = (() => {
   let known = '', knownMark = null; // the text in the usual place as this window last read or wrote it, and what tells it from any other text (worked out when it is needed)
 
   const readKey = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-  function setNote(kind, time, upTo = note().upTo) { // (no room even for that: without a note the next start takes the copy for newer, and joins the two)
-    const text = kind + time + (kind === '1' ? '/' + upTo : '');
+  function setNote(kind, time, upTo = note().upTo, more = false) { // (no room even for that: without a note the next start takes the copy for newer, and joins the two)
+    const text = kind + time + (kind === '1' || more ? '/' + upTo : '') + (more ? '/1' : '');
     try { localStorage.setItem(SPARE_KEY, text); } catch (e) { try { localStorage.removeItem(SPARE_KEY); } catch (e2) { /* no storage at all */ } }
   }
   const note = () => {
-    const k = readKey(SPARE_KEY) || '', [time, before] = k.slice(1).split('/').map(t => +t || 0);
-    return { kind: k[0], time, upTo: (k[0] === '2' ? time : before) || 0 };
+    const k = readKey(SPARE_KEY) || '', [time, before, more] = k.slice(1).split('/').map(t => +t || 0);
+    return { kind: k[0], time, upTo: (k[0] === '2' ? time : before) || 0, more: !!more, raw: k };
   };
   const markOf = text => { let n = 0; for (let i = 0; i < text.length; i++) n = (n * 31 + text.charCodeAt(i)) | 0; return text.length + ':' + n; };
+  const timeOf = rec => (rec && +rec.at) || 0;
   const editsIn = rec => (rec && (rec.edits || { '': rec.edited || 0 })) || {}; // (a copy from before 31.7 knows only the time of the last one; its edits have no name)
-  // One operation on the spare store, each on a connection of its own (Android closes one that is left open).
+  // One operation on the spare store (or a list of them, all or nothing), each on a connection of its own (Android closes one that is left open).
   function spareDo(mode, fn) {
     return new Promise((res, rej) => {
       const r = indexedDB.open(SPARE_DB, 1);
@@ -340,7 +368,7 @@ window.Store = (() => {
         const db = r.result;
         try {
           const t = db.transaction('data', mode, { durability: 'strict' }), q = fn(t.objectStore('data'));
-          t.oncomplete = () => { db.close(); res(q.result); };
+          t.oncomplete = () => { db.close(); res(Array.isArray(q) ? q.map(r => r.result) : q.result); };
           t.onabort = () => { db.close(); rej(t.error || new Error('stopped')); }; // (every failure ends here)
         } catch (e) { db.close(); rej(e); }
       };
@@ -357,37 +385,44 @@ window.Store = (() => {
   // the usual place holds, and the spare store is `shut`: nothing is written there, and no picture is deleted for having no
   // record (js/photos.js). He is told at once when the note says that it holds the newest data; otherwise when its answer
   // comes and says so. After an error it is asked again every ten seconds: a full disk or a busy tablet can pass.
+  // (Nothing is written here, the note neither: what the two hold is not known yet, 31.13.)
   function look() {
-    const { kind, time, upTo } = note();
-    const newest = rec => !!rec && rec.at > upTo; // (also without a note, or when it does not know this copy yet: see above)
-    const ask = () => spareDo('readonly', s => s.get('data')), later = ms => new Promise(res => setTimeout(res, ms)).then(ask);
+    const n = note();
+    const ask = () => spareDo('readonly', s => [s.get('data'), s.getAll(IDBKeyRange.bound('aside:', 'aside;'))]), later = ms => new Promise(res => setTimeout(res, ms)).then(ask);
+    const take = ([rec, list]) => {
+      asides = list; found = Object.assign({}, n, { rec });
+      stamp = Math.max(n.time, timeOf(rec)); edits = Object.assign(editsIn(rec), edits); // (from every copy, not only the newest: they have to outlive this start, too)
+    };
     const asked = ask().catch(() => later(1000));
-    return within(asked, kind === '1' ? 10000 : 3000).then(rec => {
-      const at = rec ? rec.at : 0, gone = kind === '1' && at < time; // (gone: the newest data never arrived)
-      stamp = Math.max(time, at); edits = editsIn(rec); // (from every copy, not only the newest: they have to outlive this start, too)
-      if (gone) notice = 'gone';
-      if (newest(rec)) { found = Object.assign(rec, { crash: kind !== '1' }); inSpare = true; setNote('1', at); }
-      else if (gone) setNote('2', upTo); // (and no more than that: another window may be writing it at this moment)
-    }, e => {
-      shut = true;
-      if (kind === '1') notice = 'unread';
-      Log.add('warn', `the spare store${kind === '1' ? ' with the last changes' : ''} could not be read: ${(e && e.message) || e}`);
-      const answered = rec => {
-        if (newest(rec)) notice = 'unread';
-        else if (kind !== '1') { shut = false; stamp = Math.max(time, rec ? rec.at : 0); edits = Object.assign(editsIn(rec), edits); }
-        if (kept === 'window' && !shut) save(); else went(kept);
+    return within(asked, n.kind === '1' ? 10000 : 3000).then(take, e => {
+      shut = true; found = Object.assign({}, n, { silent: true });
+      if (n.kind === '1') notice = 'unread';
+      Log.add('warn', `the spare store${n.kind === '1' ? ' with the last changes' : ''} could not be read: ${(e && e.message) || e}`);
+      const answered = got => {
+        if (found || (stopped && !stopped.begun)) { // the start has not got that far yet, or it stopped for want of this answer (js/rescue.js then begins it anew)
+          shut = false; notice = ''; take(got);
+          if (stopped) { stopped.answered = true; went(kept); }
+          return;
+        }
+        if (going) return;
+        const rec = got[0]; asides = got[1];
+        if (timeOf(rec) > n.upTo) notice = 'unread';
+        else if (n.kind !== '1') { shut = false; stamp = Math.max(n.time, timeOf(rec)); edits = Object.assign(editsIn(rec), edits); }
+        if (stillEmpty() || (kept === 'window' && !shut)) save(); else went(kept);
       };
       const again = () => { later(10000).then(answered, again); };
       asked.then(answered, again);
     });
   }
   const looked = look();
-  const ready = fn => { looked.then(fn); };
-  // What the usual place held (`d`, read from `text`) and what the spare store held, put together.
-  function withSpare(d, text, late) {
-    const s = normalize(JSON.parse(late.text));
+  const ready = fn => { looked.then(weigh).then(fn); };
+  // What the usual place held (`d`, read from `text`) and what the spare store held (`s`, read from `late`), put together.
+  function withSpare(d, text, s, late) {
     // As a rule nothing has been saved in the usual place since: the spare store simply holds the newer data.
-    if (!d || d.settings.sampleUntouched || late.after === markOf(text || '')) return s;
+    if (d.settings.sampleUntouched || late.after === markOf(text)) return s;
+    // Nothing of his in the copy, because he started with an empty app on the page of js/rescue.js, and a crash since that brought
+    // back an older text of his: then that is what he has. ("Load sample data" leaves deletion records of what it replaces, and is joined as always.)
+    if (s.settings.sampleUntouched && !s.deleted.length) return d;
     // Otherwise (a crash that left an older text there, a second window, a version without a spare store in between) both
     // may have changes: joined as a sync does; an older text changes nothing that way. Settings carry no time: they come
     // from the usual place if it holds a change that the copy does not know, with the saved Network views of both.
@@ -397,28 +432,316 @@ window.Store = (() => {
     return normalize(Object.assign(Sync.mergeDocs(s, d, true), { settings }));
   }
 
-  function load() {
-    const text = readKey(KEY), late = found;
-    let d = null, took = false; fromCopy = false;
-    found = null; used = (text || '').length; known = text || ''; knownMark = null;
-    try { if (text) d = normalize(JSON.parse(text)); } catch (e) { console.warn('Could not read saved data', e); }
-    if (late) {
-      try {
-        d = withSpare(d, text, late); took = true; if (!late.crash) kept = 'spare';
-        Log.add('info', `${late.crash ? 'the storage was behind, as after a crash or a power cut: ' : ''}took the last changes from the spare store (${Math.round(late.text.length / 1024)} KB)`);
-      }
-      catch (e) { Log.add('warn', 'could not make sense of the data in the spare store: ' + (e && e.message)); notice = 'unread'; shut = true; inSpare = false; }
-    }
-    if (!d) {
+  // ---------- what can be read at the start (31.13) ----------
+  // Until 31.13 data that could not be read was taken for no data: the sample data went over both copies, and every picture
+  // was deleted. Now nothing is written before it is known what the two hold, and what cannot be read is never written over:
+  // it stays where it is, or is put aside in the spare store first.
+  // A text counts as a whole. One record that makes no sense, and it cannot be read: leaving that record out would take it out
+  // of everything that points to it as well (cleanReferences), the next save would make that final, and a sync would carry it
+  // to the other device.
+  function readDoc(text) {
+    const o = JSON.parse(text);
+    if (!o || !Array.isArray(o.markers)) throw new Error('this is no Chrono Map data');
+    checkRecords(o);
+    const d = normalize(o), views = d.settings.networkViews || [];
+    // (What `normalize` lets pass, and every start trips over. What only some starts trip over is left to `giveUp`.)
+    if (!Array.isArray(views) || views.some(v => !v)) throw new Error('the saved Network views make no sense');
+    d.settings.networkViews = views;
+    return d;
+  }
+  // An entry that is nothing, or has lost its id or what it is about: `normalize` would drop it, or make a new, empty one of it
+  // and take out whatever points to the old one. The app never writes such a thing: `normalize` and its parts see to that at
+  // every change. (A list that is not there at all is from a version that did not know such records yet.)
+  function checkRecords(o) {
+    const thing = r => !!r && typeof r === 'object', has = (r, ...keys) => thing(r) && keys.every(k => typeof r[k] === 'string' && !!r[k]), rec = r => has(r, 'id'), end = e => has(e, 'kind', 'id', 'slot');
+    const all = (what, list, ok) => { if (list !== undefined && !(Array.isArray(list) && list.every(ok))) throw new Error('an entry among the ' + what + ' makes no sense'); };
+    SYNC_COLLS.forEach(k => all(k, o[k], rec));
+    all('deletions', o.deleted, thing); all('time gaps', o.relations, r => end(r.from) && end(r.to));
+    if (o.markers.some(m => m.name !== undefined && typeof m.name !== 'string')) throw new Error('the name of a marker is no text');
+    o.markers.forEach(m => { all('facts', m.facts, rec); (m.facts || []).forEach(f => { all('stops', f.stops, s => rec(s) && !!normStop(s)); all('participants', f.participants, p => has(p, 'roleId', 'markerId')); }); });
+  }
+  // Would the next start read this? Asked of what comes in from elsewhere (a sync, an import), before it is put in place.
+  const sound = d => { try { checkRecords(d); return true; } catch (e) { return false; } };
+  // Why not, for the log and for a repair. (Not in the words of JSON.parse: they quote a piece of the text, and the log holds none of his data.)
+  const reason = e => (e instanceof SyntaxError ? 'it is damaged or cut off' : `${(e && e.message) || e}${e && e.stack ? ' |' + String(e.stack).split('\n').slice(1, 3).map(s => ' ' + s.trim()).join('') : ''}`);
+  // What to go on with: `f` is what `look` found. Answers { text, rec } and
+  // - d: the data. `took`: it comes from the spare store, alone or joined with the usual place. `tell`: the notice for it.
+  //   `aside`: what could not be read and has to be put aside before anything is written;
+  // - or `stop`: nothing can be read, or nothing is there although there was something;
+  // - or neither: the very first start (or nobody knows, because the spare store does not answer: the next start sorts that out).
+  // (The sample data as it came is not his, nor is an app that he has started empty: neither is ever a reason to pass over something
+  // that cannot be read. `sampleUntouched` stands for both.)
+  function decide(f) {
+    const { rec = null, kind, time, upTo, more, raw, silent } = f || { time: 0, upTo: 0, raw: '' }, text = readKey(KEY) || '';
+    const newer = timeOf(rec) > upTo, p = { text, rec, kind, upTo, silent: !!silent, gone: kind === '1' && !silent && timeOf(rec) < time };
+    let d = null, s = null, why = '', whyCopy = '';
+    if (text) try { d = readDoc(text); } catch (e) { why = reason(e); }
+    if (d && !newer) return Object.assign(p, { d }); // (the ordinary start: the copy is not even read)
+    if (rec) try { s = readDoc(rec.text); } catch (e) { whyCopy = reason(e); }
+    if (d && s) try {
+      const careful = d.settings.driveCareful || s.settings.driveCareful, since = emptySince(d, s), both = withSpare(d, text, s, rec);
+      if (careful) both.settings.driveCareful = true; // (whichever of the two knows of it: only a sync that comes through lifts it)
+      if (since && rec.after !== markOf(text)) both.settings.startedEmpty = since; // (otherwise the copy simply holds what came after the text: its own mark is right)
+      return Object.assign(p, { d: both, took: true }, both === d ? { tell: 'older' } : {});
+    } catch (e) { s = null; whyCopy = reason(e); }
+    const his = x => !!x && !x.settings.sampleUntouched, copyText = String((rec && rec.text) || '');
+    if (his(d)) return Object.assign(p, { d, tell: 'older', aside: { spare: copyText, whyCopy } });
+    // Is the copy as new as what was saved last? The note says so; without one only if the usual place is empty as well.
+    const level = timeOf(rec) >= time && !more && (!!raw || !text);
+    if (!d && s && (level || his(s))) return Object.assign(p, { d: s, took: true, bad: why || 'it is empty',
+      aside: !text || copyText.startsWith(text) || rec.after === markOf(text) ? null : { usual: text, why }, // (null: the copy has it all)
+      tell: !level ? 'older' : text || kind !== '1' ? 'copy' : '' }); // ('': the data does not fit in the usual place, so that is empty since `dropUsual`)
+    if (!text && !raw && !rec && !asides.length) return p;
+    return Object.assign(p, { stop: { usual: d ? '' : text, spare: s ? '' : copyText, why, whyCopy, newer, silent: p.silent } });
+  }
+  // The second step: put aside what `decide` says. If that does not work, a copy in the spare store can stay where it is, and
+  // nothing is written there then (`shut`). For a text in the usual place there is no such way: he has to say (js/rescue.js).
+  async function weigh() {
+    try {
+      plan = decide(found);
+      if (plan.aside) try { await putAside(plan.aside, plan.tell === 'older' ? plan.d : null); }
+      catch (e) { if (plan.took) plan.stop = Object.assign({ copy: plan.d, full: reason(e) }, plan.aside); else { shut = true; plan.full = reason(e); } }
+    } catch (e) { plan = { text: readKey(KEY) || '', stop: { usual: readKey(KEY) || '', spare: (found && found.rec && found.rec.text) || '', why: reason(e) } }; }
+  }
+  // Put what could not be read into the spare store, beside the copy, to stay there until he removes it (Library → Backup).
+  // Two entries, so that a start reads only the small one. `instead`: what is shown in its place, when he has to be told so.
+  async function putAside({ why, whyCopy = '', usual = '', spare = '', begun = false, bare = false }, instead) {
+    if (spare === usual) spare = '';
+    const marks = [usual, spare].filter(Boolean).map(markOf);
+    if (marks.every(m => asides.some(a => a.marks.includes(m)))) return; // (nothing there; or it lies there already: a crash came just after this)
+    const at = Math.max(Date.now(), ...asides.map(a => a.at + 1));
+    const a = { at, version: window.ChronoVersion || '', why: [why, whyCopy].filter(Boolean).join(' / '), size: usual.length + spare.length, marks, last: instead ? summary(instead).last : 0, told: !instead };
+    if (begun) a.begun = true; // (it can be read, but the app did not come up with it: `giveUp`)
+    if (bare) a.bare = true; // (the app goes on without the settings in it: `takeIn` brings them back)
+    await within(spareDo('readwrite', s => [s.put(a, 'aside:' + at), s.put({ usual, spare }, 'text:' + at)]), 8000);
+    asides = asides.concat(a);
+    Log.add('warn', `data that could not be read was put aside (${Math.round(a.size / 1024)} KB)`);
+  }
+  // An unreadable text that nobody needs any more: the data does not fit there, so no save would replace it.
+  function dropUsual(text) { if (text && readKey(KEY) === text) { try { localStorage.removeItem(KEY); } catch (e) { return; } known = ''; knownMark = null; } }
+  // The last step of the start. Answers false when there is nothing to go on with: then js/rescue.js takes the place of the app.
+  // `hold` (js/app.js): nothing is written until the start has come to its end (`started`). A later step can still trip over something in
+  // the data (`giveUp`), and then both copies have to be as they were.
+  // (Called again, by the tests: the document that they have put in the usual place.)
+  function load(hold) {
+    const p = plan || decide(null), { rec } = p; plan = found = held = null;
+    const atEnd = write => { if (hold) held = { write, save: false, bad: !!p.bad, copy: rec && (p.took || !p.aside) ? rec.text : '' }; else write(); };
+    known = p.text; knownMark = null; used = known.length; fromCopy = !!p.took; stopped = null;
+    if (p.stop) { stopAt(p.text, p.stop); return false; }
+    if (!p.d) { // the first start
       S = normalize(SampleData.create());
       S.settings.sampleUntouched = true;
-      save();
-      return;
+      if (p.silent) S.settings.driveCareful = true; // (as long as the spare store has not answered, nobody knows whether it is)
+      atEnd(p.silent ? () => {} : save);
+      return true;
     }
-    S = d; fromCopy = took;
-    if (took || used > ROOM * 0.8) save(true); // it may fit now: a version before 31.5 stored several times as much
+    S = p.d;
+    if (p.gone) notice = 'gone'; // (the newest data never arrived in the spare store)
+    if (p.took) {
+      if (p.kind === '1') kept = 'spare';
+      const size = `(${Math.round(rec.text.length / 1024)} KB)`;
+      if (p.bad && p.tell) Log.add('warn', `the data in the usual place could not be read: ${p.bad}. Took the copy in the spare store ${size}, ${p.tell === 'older' ? 'which may be older' : 'which is as new'}`);
+      else if (p.tell) Log.add('warn', 'the spare store holds nothing of his; went on with the data in the usual place, which is from before that and may be older');
+      else Log.add('info', `${p.kind !== '1' ? 'the storage was behind, as after a crash or a power cut: ' : ''}took the last changes from the spare store ${size}`);
+    }
+    const over = p.aside && !p.took && !shut; // (the unreadable copy lies aside now, and a good one takes its place)
+    if (p.aside && !p.took) Log.add('warn', `the copy in the spare store is newer, but could not be read: ${p.aside.whyCopy}${over ? '' : '; it stays there, because it could not be put aside: ' + p.full}`);
+    if (p.tell || p.aside || asides.length) S.settings.driveCareful = true; // (not only once: after a crash the settings can be those from before)
+    const ended = stillEmpty();
+    const untold = asides.filter(a => !a.told); // (he has not pressed OK yet, maybe since an earlier start)
+    notice = p.tell && !(p.tell === 'copy' && (untold.length || S.settings.sampleUntouched || S.settings.startedEmpty)) ? p.tell : notice || (untold.length ? 'older' : ''); // ("nothing is missing" would not be true then)
+    if (notice === 'older') lastTaken = p.tell === 'older' ? summary(S).last : Math.max(...untold.map(a => a.last));
+    atEnd(() => {
+      if (p.took || over) inSpare = true;
+      if (p.took) setNote('1', timeOf(rec), p.bad ? 0 : p.upTo);
+      else if (p.gone) setNote('2', p.upTo); // (and no more than that: another window may be writing it at this moment)
+      if (p.took || over || ended || used > ROOM * 0.8) save(true); // it may fit now: a version before 31.5 stored several times as much
+      if (p.bad) dropUsual(p.text);
+    });
+    return true;
   }
+  // The start has come to its end: now what it had to write is written.
+  function started() { const h = held; if (!h) return; held = null; h.write(); if (h.save) save(); went(kept); }
+  // Nothing is written from here on: an empty document stands in memory, with his settings if they can still be told.
+  function stopAt(text, st) {
+    const [a, b] = st.newer || !st.usual ? [st.spare, text] : [text, st.spare]; // (the settings of the newer one, if they can still be read)
+    const sets = [a, b].map(settingsIn).filter(Boolean), his = sets.find(s => !s.sampleUntouched) || null; // (where nothing is his, they only tell how the screen is set)
+    stopped = Object.assign({ text, note: note().raw, settings: his }, st);
+    S = blank(); Object.assign(S.settings, his || sets[0] || (/"eink":true/.test(text + st.spare) ? { eink: true } : {}), { driveSync: false });
+    if (st.begun) Log.add('error', `the app does not come up with the data, and nothing was changed: ${st.why}`);
+    else Log.add('error', `the data could not be read, and nothing was changed. Usual place: ${st.why || (text ? 'can be read' + (st.copy ? '' : ', but there is nothing of his in it') : 'empty')}; spare store: ${st.silent ? 'no answer yet' : st.whyCopy || (st.copy ? 'can be read' : 'empty')}${st.full ? '; what cannot be read could not be put aside: ' + st.full : ''}`);
+  }
+  // The data can be read, but the app does not come up with it: a later step of the start trips over something in it, one odd
+  // point in a drawn border for instance (js/app.js, `init`), or the fault is in the app itself. Answers false when nothing of his
+  // is here. `copy`: what the other one of the two places holds, when that is not the same; the app may open with it. (Which one he
+  // would miss less, nobody can tell: he is asked.)
+  // `empty`: he has started with an empty app after that, and it does not come up either. His own lies aside.
+  function giveUp(e) {
+    const empty = !!S && !!S.settings.sampleUntouched, h = held;
+    if (stopped || !S || (empty && !asides.length)) return false;
+    const text = readKey(KEY) || '', his = t => { try { const d = readDoc(t); return d.settings.sampleUntouched ? null : d; } catch (x) { return null; } };
+    let usual = empty ? '' : text, spare = '', copy = null; held = null;
+    if (empty) { /* what is his lies aside */ }
+    else if (!h) spare = fromCopy ? JSON.stringify(leanDoc(S)) : ''; // (it was all written: the usual place is as new, or it does not fit there)
+    else if (fromCopy) { spare = h.copy; copy = h.bad || spare === text ? null : his(text); if (!copy) usual = ''; } // (what cannot be read lies aside already)
+    else if (h.copy && h.copy !== text) { copy = his(h.copy); if (copy) spare = h.copy; }
+    stopAt(text, { why: reason(e), begun: true, empty, usual, spare, copy, newer: fromCopy });
+    return true;
+  }
+  // The settings in such a text, as far as they can still be told: if not all of them, each one that makes sense by itself.
+  function settingsIn(text) {
+    try {
+      const s = JSON.parse(text).settings, ok = one => { try { return !!readDoc(JSON.stringify({ version: VERSION, markers: [], settings: one })); } catch (e) { return false; } };
+      return !s || typeof s !== 'object' ? null : ok(s) ? s : Object.fromEntries(Object.entries(s).filter(([k, v]) => ok({ [k]: v })));
+    } catch (e) { return null; }
+  }
+
+  // ---------- going on after that (31.13: js/rescue.js, and Library → Backup) ----------
+  // The settings that may go along with a document: not those that belong to one device.
+  const portable = s => Object.fromEntries(Object.entries(s || {}).filter(([k]) => !/^(eink|basemapBeforeEink|drive|startedEmpty|sampleUntouched)/.test(k)));
+  // An app without anything of his, but with the categories and tie types of a first start, or he could hardly enter anything. (Not the
+  // sample data itself: its markers would be among his own when those are back, here and in Drive.) A tie type that has two ids (31.12)
+  // gets the one that his own data has, as far as its text tells: what he changes in the app's fact types there goes by that id too.
+  function emptyDoc() {
+    const { categories = [], linkTypes = [] } = SampleData.create(), there = stopped ? `${stopped.text} ${stopped.spare}` : JSON.stringify(S.linkTypes), has = id => there.includes(`"${id}"`);
+    for (const t of linkTypes) { const other = Facts.otherTie(t.id); if (other && has(other) && !has(t.id)) t.id = other; }
+    return { version: VERSION, markers: [], categories, linkTypes };
+  }
+  // `startedEmpty` is the time at which he started with that: his own data is not on the screen, and the line above the tabs says so
+  // (js/room.js). It ends by itself: when nothing lies aside any more that could come back, and when his own data is here again, that
+  // is, markers that he has not entered here (`came`: out of Drive, from a file, or from an older text that a crash has brought back;
+  // or some from before that time, whatever has brought them).
+  // His last changes may still be missing then: the notice 'older' says so (`back`). As long as the spare store does not answer,
+  // nobody knows whether anything lies aside: the time is negative until that is known.
+  function stillEmpty(came) {
+    const mark = +S.settings.startedEmpty, since = Math.abs(mark); if (!mark) return false;
+    const back = came || mark < 0 || S.markers.some(m => !(m.updatedAt >= since));
+    if (shut) { if (back) S.settings.startedEmpty = -since; return false; }
+    if (asides.length && !back) return false;
+    S.settings.startedEmpty = 0;
+    if (!asides.length) return true;
+    let last = 0; for (const at of ages(S).values()) if (at < since && at > last && real(at)) last = at;
+    tell(true, last);
+    notice = 'older'; lastTaken = last;
+    return true;
+  }
+  // The same for two documents that are put together at the start: his data is back if it is in one of them.
+  function emptySince(...two) {
+    const at = two.map(x => +x.settings.startedEmpty || 0); if (!at.some(t => t)) return 0;
+    const came = at.some((t, i) => t < 0 || (!t && !two[i].settings.sampleUntouched && two[i].markers.some(m => !two[1 - i].markers.some(x => x.id === m.id))));
+    return Math.min(...at.filter(t => t).map(Math.abs)) * (came ? -1 : 1);
+  }
+  // Data of his is on the screen (`back`), and what lies aside may hold later changes: the notice 'older' says so at every start until he
+  // presses OK. Or it is an app that he has started empty: then the line for that says it all.
+  const tell = (back, last) => Promise.all(asides.map(a => { Object.assign(a, back ? { told: false, back, last } : { told: true }); return keepAside(a); }));
+  const keepAside = a => spareDo('readwrite', s => { const q = s.get('aside:' + a.at); q.onsuccess = () => { if (q.result) s.put(a, 'aside:' + a.at); }; return q; }).catch(() => {}); // (another window may have removed it)
+  // In another window his own data is back, while this one still shows the empty app: its next save would write over that.
+  // (js/app.js opens the app again then. `e`: what the browser tells of a change in the usual place. When the data does not fit there, only the note changes.)
+  const backElsewhere = e => !stopped && emptyNow() && !!e.newValue && (e.key === KEY ? !/"startedEmpty":[1-9]/.test(e.newValue) : e.key === SPARE_KEY && e.newValue[0] === '1');
+  // No update of the app can read this: it is damaged itself.
+  const damaged = a => !a.begun && !a.why.replace(/it is damaged or cut off( \/ )?/g, '');
+  // What a document holds, to ask him about it: the number of markers, and the time of the last change in it.
+  function summary(d) { let last = 0; for (const at of ages(d).values()) if (at > last && real(at)) last = at; return { markers: d.markers.length, last }; }
+  // A file with data that could not be read, both texts as they are. (`markers` is no list on purpose: a version that does not
+  // know such a file refuses it then, instead of taking it for an empty backup.)
+  const unreadFile = ({ usual, spare, why, whyCopy, begun = false }) => ({ notRead: 1, begun, version: window.ChronoVersion || '', at: Date.now(), why: [why, whyCopy].filter(Boolean).join(' / '), markers: 'see usual and spare', usual, spare: spare === usual ? '' : spare });
+  // Such texts read again, by a version that perhaps can: { doc, rest }. What was in both places is joined, as at a start; `rest`
+  // is the one that still cannot be read, when the other one can.
+  function readAgain({ usual, spare }) {
+    let d = null, s = null, err = null, rest = '';
+    for (const [text, set] of [[usual, x => { d = x; }], [spare, x => { s = x; }]]) if (text) try { set(readDoc(text)); } catch (e) { err = err || e; rest = text; }
+    if (!d && !s) throw err || new Error('there is nothing in it');
+    return { doc: d && s ? withSpare(d, usual, s, {}) : d || s, rest };
+  }
+  const readShared = text => leanDoc(readDoc(text)); // the file in Drive, in the form that Sync.mergeDocs takes
+  // A file he has chosen: a backup, or one with data that could not be read.
+  function readFile(text) {
+    let o; try { o = JSON.parse(text); } catch (e) { throw new Error('this file is damaged or cut off, or it is no Chrono Map file'); }
+    if (!o || !(o.notRead || Array.isArray(o.markers))) throw new Error('this is no Chrono Map file');
+    const photos = Array.isArray(o.photoData) ? o.photoData : [];
+    try { return Object.assign(o.notRead ? readAgain(o) : { doc: readDoc(text), rest: '' }, { photos }); }
+    catch (e) { Log.add('warn', 'the file could not be read: ' + reason(e)); throw new Error(o.notRead ? 'this version of the app cannot read what is in that file either' : 'there is something in this file that this version of the app cannot make sense of'); }
+  }
+  // The start has stopped, and he has chosen what to go on with: `doc`. What could not be read is put aside first; if that does
+  // not work, nothing happens (the error says `aside`), unless he has it in a file (`inFile`). The records keep their own times,
+  // so a later sync brings what is newer in Drive. Afterwards the page is loaded anew. False: another window has settled it, or
+  // the spare store has answered after all; that too is for a new start.
+  // `how`: 'copy' (the one that can be read, or the other one of two when the app did not come up), 'drive' (with the account, `user`), 'file' or 'empty'.
+  async function settle(doc, { how, user, inFile }) {
+    const st = stopped, empty = S, same = () => stopped === st && !st.answered && (readKey(KEY) || '') === st.text && note().raw === st.note;
+    if (!same()) return false;
+    // His own settings, if they can still be told; otherwise those in his file, but not what belongs to the device it came from.
+    const theirs = how === 'file' ? portable(doc.settings) : {};
+    const make = own => {
+      const d = normalize(Object.assign({}, doc));
+      if (how !== 'copy') d.settings = Object.assign(blank().settings, 'eink' in empty.settings ? { eink: empty.settings.eink } : {}, own, { sampleUntouched: how === 'empty' });
+      if (how === 'drive') Object.assign(d.settings, { driveSync: true, driveUser: user || '' });
+      // Sync waits for him to sign in when he has started empty, and when the app did not come up with his data: the same is most
+      // likely in Drive, and the next sync would bring it back.
+      if (how === 'empty' || (how !== 'drive' && st.begun)) d.settings.driveSync = false;
+      d.settings.driveCareful = true;
+      return readDoc(JSON.stringify(leanDoc(d))); // (as the next start will read it)
+    };
+    // (When the app did not come up, it may be a setting that it trips over: then only the simple ones and his Network views go with
+    // him, and with an empty app none, so that this opens if anything does. `takeIn` brings them back.)
+    const own = !st.begun ? st.settings : how === 'empty' ? {} : Object.fromEntries(Object.entries(st.settings || {}).filter(([k, v]) => typeof v !== 'object' || k === 'networkViews'));
+    let d; try { d = make(Object.assign({}, theirs, own)); } catch (e) { d = make({}); }
+    if (!inFile) try { await putAside(Object.assign({ bare: !!st.begun || !st.settings }, st)); } catch (e) { throw Object.assign(new Error(reason(e)), { aside: true }); }
+    if (how !== 'copy') d.settings.startedEmpty = how === 'empty' ? Date.now() : (how === 'file' && Math.max(0, +(doc.settings || {}).startedEmpty)) || 0; // (the file may have been made in an app that he had started empty)
+    await within(tell(!(d.settings.startedEmpty > 0), summary(d).last), 8000).catch(() => {});
+    if (!same()) return false;
+    const unsure = shut; // (the spare store has not answered, so what it holds is not known: the next start looks, and joins it)
+    S = d; stopped = null; inSpare = true; going = true;
+    save();
+    const where = await settled();
+    if (where === 'window') { // no room anywhere: everything is as it was
+      stopped = st; S = empty; kept = 'here'; going = false;
+      try { localStorage.setItem(SPARE_KEY, st.note); } catch (e) { /* it only says less then */ }
+      throw new Error('there is no room for it on this device');
+    }
+    if (job) await job; // (the page goes next, and the copy should be written by then)
+    if (unsure) { try { localStorage.removeItem(SPARE_KEY); } catch (e) { /* then the next start does not join it */ } } // (without a note every copy is newer)
+    if (where === 'spare') dropUsual(st.text);
+    Log.add('warn', `went on with ${{ copy: st.begun ? 'the other copy' : 'the copy that can be read', drive: 'what is in Drive', file: 'a file', empty: 'an empty app' }[how]} in the place of the data that could not be read`);
+    return true;
+  }
+  const asideTexts = at => spareDo('readonly', s => s.get('text:' + at)).then(t => t || {});
+  async function removeAside(at, rest = '', last = 0) { // (`rest`: that much of it stays, and may hold later changes than what could be read: `last` is the last one in that)
+    const was = asides.find(x => x.at === at) || {}, a = Object.assign({}, was, { size: rest.length, marks: [markOf(rest)] }, rest ? { told: false, back: true, last } : null);
+    if (!S.settings.driveCareful) setSettings({ driveCareful: true }); // (what lies aside keeps the sync careful; from now on this does, until one has come through)
+    await spareDo('readwrite', s => (rest ? [s.put(a, 'aside:' + at), s.put({ usual: rest, spare: '' }, 'text:' + at)] : [s.delete('aside:' + at), s.delete('text:' + at)]));
+    asides = asides.flatMap(x => (x.at !== at ? [x] : rest ? [a] : []));
+    if (rest && !/unread|gone/.test(notice)) { notice = 'older'; lastTaken = last; }
+    else if (notice === 'older' && was.told === false && asides.every(x => x.told)) notice = ''; // (that was what the notice is about)
+    if (S.settings.startedEmpty) { stillEmpty(); if (!S.settings.startedEmpty) save(); } // (what is on the screen is his data from now on)
+    went(kept);
+  }
+  // How much in such data would not come in as it is there, because what is here was changed (or imported, or deleted) later: how many
+  // markers, and how many of all the rest.
+  function staysHere(doc) {
+    const n = { markers: 0, rest: 0 }; if (S.settings.sampleUntouched) return n;
+    const theirs = leanDoc(doc), both = Sync.mergeDocs(exportSyncDoc(), theirs), text = r => enteredText(Object.assign({}, r, { updatedAt: 0 }));
+    for (const coll of SYNC_COLLS) {
+      const now = new Map(both[coll].map(r => [r.id, r]));
+      n[coll === 'markers' ? 'markers' : 'rest'] += theirs[coll].filter(r => { const x = now.get(r.id); return !x || (x !== r && text(x) !== text(r)); }).length;
+    }
+    return n;
+  }
+  // Data that can be read again after all, joined with what is here: as a sync does it, with the saved Network views of both. And with
+  // its settings, when he has gone on without them (`bare`), as far as he has not set something else since.
+  function takeIn(doc, { bare } = {}) {
+    const views = S.settings.networkViews, first = blank().settings, set = k => JSON.stringify(S.settings[k]) !== JSON.stringify(first[k]);
+    const theirs = bare ? Object.fromEntries(Object.entries(portable(doc.settings)).filter(([k]) => !set(k))) : {};
+    // His own data is back with it, unless this was put aside in an app that he had started empty as well: then that lies there still.
+    const mark = Math.abs(+S.settings.startedEmpty || 0), also = +doc.settings.startedEmpty || 0, startedEmpty = mark && also > 0 ? Math.min(mark, also) : 0;
+    S.settings.startedEmpty = 0; // (for now: it comes from what lies aside, so nothing that it holds is missing)
+    replaceSyncDoc(S.settings.sampleUntouched ? leanDoc(doc) : Sync.mergeDocs(exportSyncDoc(), leanDoc(doc)));
+    setSettings(Object.assign(theirs, { startedEmpty, sampleUntouched: false, networkViews: views.concat((doc.settings.networkViews || []).filter(v => !views.some(x => x.name === v.name))) }));
+  }
+
   function save(atStart = false) { // (at the start what does not fit is where it was found, and stays there)
+    if (stopped) return;
+    if (held) { held.save = true; return; } // (the start has not come to its end: `started`)
     const text = JSON.stringify(leanDoc(S));
     let fits = text.length <= ROOM;
     used = text.length; refused = '';
@@ -441,6 +764,7 @@ window.Store = (() => {
       toSpare(text, '');
       setNote('2', stamp); // (after the data itself, never before it)
     } else if (!shut) setNote('1', note().time, 0); // (and that window's saves from before are not in the usual place any more)
+    else { const n = note(); if (!n.more) setNote(n.kind || '2', n.time, n.upTo, true); } // (no copy knows of this save)
     went('here');
   }
   // Put a copy into the spare store. `after` tells which text it followed in the usual place, when it does not fit there:
@@ -472,11 +796,24 @@ window.Store = (() => {
     }
     document.dispatchEvent(new CustomEvent('chrono-room')); // the notice above the tabs: js/room.js
   }
-  // For the screen. `shut`: see above. `busy`: a save is still on its way to the spare store. `settled` waits for it and tells where the
-  // last save went; every message that says "saved" waits for that (Room.say).
-  const room = () => ({ used, max: ROOM, kept, busy: putting, refused, notice, shut });
+  // For the screen. `shut`: see above. `busy`: a save is still on its way to the spare store. `last`: the time of the last change in what is
+  // on the screen at the start, for the notice 'older'. `settled` waits for a save and tells where the last one went; every message that says "saved" waits
+  // for that (Room.say). (While the start has stopped, `notice` and `shut` keep every part of the app away from what is stored.)
+  // Something here could not be read, and no sync has come through since (`driveCareful`; or it still lies here). A file in Drive
+  // that cannot be read is most likely the same thing then, or newer: js/sync.js leaves it as it is.
+  const careful = () => asides.length > 0 || shut || !!S.settings.driveCareful;
+  const room = () => ({ used, max: ROOM, kept, busy: putting, refused, notice: stopped ? 'unread' : notice, shut: shut || !!stopped, last: lastTaken, back: asides.some(a => a.back && !a.told) });
   const settled = () => (putting ? job.then(settled) : Promise.resolve(kept));
-  const noticeSeen = () => { notice = ''; went(kept); };
+  // Is what is in memory now in the spare store too, where a crash cannot undo it?
+  async function onDisk() {
+    while (job) await job;
+    try { const rec = await within(spareDo('readonly', s => s.get('data')), 8000); return !!rec && rec.text === JSON.stringify(leanDoc(S)); } catch (e) { return false; }
+  }
+  function noticeSeen() {
+    notice = '';
+    asides.filter(a => !a.told).forEach(a => { a.told = true; keepAside(a); }); // (otherwise the notice is back at the next start)
+    went(kept);
+  }
   // An edit in the marker editor is being saved: whatever was kept of it up to that time is in the data now. (The last
   // hundred are enough: a crash brings back what is half an hour old, as a rule.)
   function savedEdit(name, at) { edits = Object.fromEntries(Object.entries(edits).filter(([k]) => k !== name).concat([[name, Math.max(at, edits[name] || 0)]]).slice(-100)); }
@@ -492,6 +829,7 @@ window.Store = (() => {
   function commit(evt) {
     Facts.derive(S); // Begins/Ends, locations and ties follow from facts
     nameIndex = null;
+    stillEmpty();
     save();
     subs.forEach(fn => { try { fn(evt || { type: 'all' }); } catch (e) { console.error(e); } });
   }
@@ -833,6 +1171,7 @@ window.Store = (() => {
   function addFactType(data) { const t = touch(normFactType(data)); S.factTypes.push(t); commit({ type: 'factType', id: t.id }); return t; }
   function updateFactType(id, patch) { const t = factType(id); if (!t) return null; Object.assign(t, normFactType(Object.assign({}, t, clone(patch), fixed(t, patch)))); touch(t); commit({ type: 'factType', id }); return t; }
   function deleteFactType(id) {
+    if (comesBack(factType(id))) return;
     if (factType(id)) tombstone('factTypes', id);
     S.factTypes = S.factTypes.filter(t => t.id !== id);
     S.markers.forEach(m => m.facts.forEach(f => { if (f.typeId === id) { f.label = f.label || ''; f.typeId = 'ft_note'; touch(m); } }));
@@ -892,6 +1231,7 @@ window.Store = (() => {
   function addCategory(data) { const c = touch(normCategory(data)); S.categories.push(c); commit({ type: 'category', id: c.id }); return c; }
   function updateCategory(id, patch) { const c = category(id); if (!c) return null; Object.assign(c, clone(patch), fixed(c, patch)); touch(c); commit({ type: 'category', id }); return c; }
   function deleteCategory(id) {
+    if (comesBack(category(id))) return;
     if (category(id)) tombstone('categories', id);
     S.categories = S.categories.filter(c => c.id !== id);
     S.markers.forEach(m => { if (m.categoryId === id) { m.categoryId = null; touch(m); } });
@@ -900,6 +1240,7 @@ window.Store = (() => {
   function addLinkType(data) { const t = touch(normLinkType(data)); S.linkTypes.push(t); commit({ type: 'linkType', id: t.id }); return t; }
   function updateLinkType(id, patch) { const t = linkType(id); if (!t) return null; Object.assign(t, clone(patch), fixed(t, patch)); touch(t); commit({ type: 'linkType', id }); return t; }
   function deleteLinkType(id) {
+    if (comesBack(linkType(id))) return;
     if (linkType(id)) tombstone('linkTypes', id, 0, Facts.spareTies(S).has(Facts.otherTie(id)));
     S.linkTypes = S.linkTypes.filter(t => t.id !== id);
     S.factTypes.forEach(t => t.roles.forEach(r => { if (r.tieTypeId === id) { r.tieTypeId = null; touch(t); } }));
@@ -966,7 +1307,8 @@ window.Store = (() => {
   // date at a newly chosen end becomes an anchor and is not overwritten by the reckoning.
   function updateRelation(id, patch) {
     const r = relation(id); if (!r) return null;
-    Object.assign(r, normRelation(Object.assign({}, r, clone(patch), fixed(r, patch)))); touch(r);
+    const now = normRelation(Object.assign({}, r, clone(patch), fixed(r, patch))); if (!now.from || !now.to) return null; // (as in `addRelations`; the next start would refuse it)
+    Object.assign(r, now); touch(r);
     if ((patch.from || patch.to) && r.from && r.to && r.part !== 'min' && r.part !== 'max') anchorEnds(r);
     commit({ type: 'relation', id }); return r;
   }
@@ -1038,7 +1380,8 @@ window.Store = (() => {
   function exportJSON() { return JSON.stringify(leanDoc(S), null, 2); }
   function importJSON(text, mode = 'merge') {
     const hadFacts = S.markers.flatMap(m => factIdsOf(m).map(fid => [fid, m.id])), before = ages(S);
-    const file = JSON.parse(text), held = {};
+    let file = JSON.parse(text); const held = {};
+    if (file && file.notRead) file = leanDoc(readFile(text).doc); // (data that could not be read once, saved as a file: 31.13. js/data.js has asked him when one of two copies is left out)
     // Every document that is read gets the types that come with the app (Facts.ensureSeeds). "Merge" leaves alone what the
     // file itself does not hold (31.9): his own version of such a type, and one that he deleted. So the file is read with
     // his types beside it, and of what it does not hold only a type comes in that a fact in the file needs and he has not.
@@ -1049,7 +1392,9 @@ window.Store = (() => {
       held[coll] = new Set((file[coll] || []).map(r => r && r.id));
       if (!old || coll === 'linkTypes') file[coll] = (file[coll] || []).concat(clone(S[coll].filter(t => !held[coll].has(t.id))));
     }
-    const obj = normalize(file), unseen = Facts.spareTies(obj); // (second rows of which he was shown nothing when the file was made: they stay unseen, 31.12)
+    const obj = normalize(file);
+    if (!sound(obj)) throw new Error('there is something in this file that this version of the app cannot make sense of'); // (the next start would refuse it, 31.13)
+    const unseen = Facts.spareTies(obj); // (second rows of which he was shown nothing when the file was made: they stay unseen, 31.12)
     if (mode === 'replace') {
       const keep = S.settings;
       SYNC_COLLS.forEach(coll => S[coll].forEach(r => { if (!obj[coll].some(x => x.id === r.id)) tombstone(coll, r.id); }));
@@ -1074,8 +1419,10 @@ window.Store = (() => {
     // as it has already replaced the copy on this device. With the stamps from the file, the newer copies in
     // Drive came back at the next sync and the import was quietly undone. A deletion record older than this
     // stamp no longer removes the record either.
-    const now = ages(S), fromFile = new Set(SYNC_COLLS.flatMap(coll => obj[coll].map(r => coll + ':' + r.id)));
-    SYNC_COLLS.forEach(coll => S[coll].forEach(r => { const k = coll + ':' + r.id; if (fromFile.has(k)) r.updatedAt = later(before.get(k), now.get(k)); })); // (and nothing else: 31.9)
+    // (Not in an app that he has started empty: there it is his own data that comes back, older perhaps than what lies aside or in
+    // Drive. It keeps its times then, as on the page of js/rescue.js, unless it replaces something later that he has entered here: 31.13.)
+    const now = ages(S), fromFile = new Set(SYNC_COLLS.flatMap(coll => obj[coll].map(r => coll + ':' + r.id))), empty = emptyNow();
+    SYNC_COLLS.forEach(coll => S[coll].forEach(r => { const k = coll + ':' + r.id, was = Math.max(before.get(k) || 0, now.get(k)); if (fromFile.has(k) && (!empty || was > (+r.updatedAt || 0))) r.updatedAt = timeFor(r.id, was); })); // (and nothing else: 31.9)
     // Nor does "Merge" take anything away (31.9): what the file has on record as deleted does not count for what is here.
     // A type that comes with the app has the time 0, so any such record would win at the next sync and turn his facts into
     // Notes. (What was deleted on his other device comes with the sync.)
@@ -1088,6 +1435,8 @@ window.Store = (() => {
     // Facts (26.2): one the file took out of a marker that is still here leaves a deletion record; one the file
     // brings back has its deletion record cancelled, so the next sync does not take it out again.
     recordFacts(hadFacts.filter(([, mid]) => S.markers.some(m => m.id === mid)).map(([fid]) => fid), new Set(S.markers.flatMap(factIdsOf)));
+    const theirs = +(file.settings || {}).startedEmpty; // (the file was made in such an app, too: his own data is not in it)
+    if (empty && theirs > 0) S.settings.startedEmpty = Math.min(S.settings.startedEmpty, theirs); else stillEmpty(obj.markers.some(m => !before.has('markers:' + m.id)));
     commit({ type: 'all' });
     return { markers: obj.markers.length, links: obj.links.length };
   }
@@ -1105,9 +1454,9 @@ window.Store = (() => {
   }
   function clearAll() {
     const keep = S.settings;
-    SYNC_COLLS.forEach(coll => S[coll].forEach(r => tombstone(coll, r.id)));
+    SYNC_COLLS.forEach(coll => S[coll].forEach(r => { if (!forNow(r.id)) tombstone(coll, r.id); }));
     const dead = S.deleted;
-    S = blank(); S.deleted = dead; S.settings = keep; S.settings.sampleUntouched = false;
+    S = emptyNow() ? normalize(emptyDoc()) : blank(); S.deleted = dead; S.settings = keep; S.settings.sampleUntouched = false; // (an app that he has started empty is as at its start then: 31.13)
     commit({ type: 'all' });
   }
 
@@ -1274,10 +1623,11 @@ window.Store = (() => {
   // Replace the shared collections with a merged document, keeping this device's settings.
   let applyingSync = false;
   function replaceSyncDoc(doc) {
-    const keep = S.settings;
+    const keep = S.settings, had = new Set(S.markers.map(m => m.id));
     const next = normalize(Object.assign({}, doc, { settings: keep }));
     next.settings = keep;
     S = next;
+    stillEmpty(S.markers.some(m => !had.has(m.id)));
     applyingSync = true;
     try { commit({ type: 'all', sync: true }); } finally { applyingSync = false; }
   }
@@ -1288,14 +1638,14 @@ window.Store = (() => {
   const syncCollections = () => SYNC_COLLS.slice();
 
   return {
-    ready, load, room, settled, noticeSeen, savedEdit, wasSaved, biggest, subscribe, notify, uid, otherNames, allNames, nameAt, nameLine, tagOf, displayName, matchesName, otherNamesShown, NAME_KINDS,
+    ready, load, started, room, settled, onDisk, within, noticeSeen, savedEdit, wasSaved, stopped: () => stopped, giveUp, settle, careful, sound, summary, readShared, readFile, readAgain, unreadFile, asides: () => asides, asideTexts, removeAside, staysHere, comesBack, takeIn, emptyDoc, backElsewhere, damaged, biggest, subscribe, notify, uid, otherNames, allNames, nameAt, nameLine, tagOf, displayName, matchesName, otherNamesShown, NAME_KINDS,
     markers, categories, linkTypes, tieIds, factTypes, links, sources, photos, relations, settings, marker, category, linkType, factType, link, source, photo, relation, linksOf, displayColor, displayIcon,
     setSettings, sourceLabel, markerSourceIds, sourceUseCount, photoUsers, addPhoto, updatePhoto, deletePhoto,
     refKey, parseRefKey, sameRef, factRef, slotOwner, refExists, slotValue, slotRange, isPinned, isUndetermined, derivedInfo, setPinned, setUndetermined, pinValue,
     slotLabel, slotShort, slotsOfMarker, stopsOf, stopName, factTitle, mentionsOf, relationsFor, relationsOfRef, addRelation, addRelations, updateRelation, deleteRelation, applySolved, applyWindows, slotTyped,
     addFactType, updateFactType, deleteFactType,
     sortedMoves, hasLocation, positionAt, visibleAt, linkActiveAt, firstDay, timeRange, placeConflicts: () => S.placeConflicts || [], reachedBy: (gid, f) => Facts.reachedBy(S, gid, f),
-    addMarker, updateMarker, deleteMarker, joinMarker, plainText, resolveMove, centroid,
+    addMarker, updateMarker, deleteMarker, isDeleted, joinMarker, plainText, resolveMove, centroid,
     addCategory, updateCategory, deleteCategory, addLinkType, updateLinkType, deleteLinkType,
     addSource, updateSource, deleteSource, setSetting,
     exportJSON, importJSON, resetToSample, clearAll,

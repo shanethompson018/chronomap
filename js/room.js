@@ -16,19 +16,22 @@ window.Room = (() => {
 
   // ---------- the notice ----------
   function paint() {
-    const r = Store.room(), full = percent(r), step = STEPS.filter(s => full >= s).pop() || 0;
+    const r = Store.room(), full = percent(r), step = STEPS.filter(s => full >= s).pop() || 0, aside = Store.asides().length > 0;
     if (!bar || (r.busy && r.kept === 'here')) return; // (a save on its way to the spare store: where it went is told next)
     if (r.kept !== 'here') trouble = true;
     else if (trouble) { trouble = false; if (!r.notice) UI.toast('There is room again. Everything you saved is kept as usual.'); }
     if (!step && seen()) setSeen(0);
     // NOT SAVED goes before anything about the start, and that before "nothing is lost".
-    const state = r.kept === 'window' ? (r.notice === 'unread' ? 'both' : 'window') : r.notice || (r.kept === 'spare' ? 'spare' : step > seen() ? 'near' : '');
-    const now = state + (state === 'near' ? full : r.refused);
+    const state = r.kept === 'window' ? (r.notice === 'unread' ? 'both' : 'window') : r.notice || (r.kept === 'spare' ? 'spare' : step > seen() ? 'near' : (aside || r.shut) && Store.settings().startedEmpty > 0 ? 'empty' : '');
+    const now = state + (state === 'near' ? full : r.refused) + (state === 'older' || state === 'empty' ? Store.asides().length + String(r.back) : '');
     if (now === drawn) return;
     drawn = now;
     const exp = () => h('button', { class: 'small primary', onclick: () => DataTab.exportFile(true) }, '⬇ Export');
     const what = () => h('button', { class: 'small', onclick: explain }, 'What can I do?');
     const again = () => h('button', { class: 'small primary', onclick: () => location.reload() }, 'Open again');
+    const ok = () => h('button', { class: 'small', onclick: Store.noticeSeen }, 'OK');
+    const lies = aside ? ' What could not be read is kept: see Library → Backup.' : ''; // (31.13)
+    const toBackup = () => (aside ? h('button', { class: 'small', onclick: () => { App.showTab('data'); DataTab.show('backup'); } }, 'Library → Backup') : null);
     const no = r.refused ? `This browser does not let the app save in the usual place (${r.refused}).` : '';
     const parts = {
       near: () => [h('span', {}, `The app's storage on this device is ${full < 100 ? full + '% ' : ''}full. So far everything fits.`), what(),
@@ -37,12 +40,16 @@ window.Room = (() => {
       window: () => [h('span', {}, h('strong', {}, `NOT SAVED. ${no || 'There is no room left on this device.'}`), ' Your last changes are only in this window: do not close it.'), exp(), what()],
       unread: () => [h('span', {}, h('strong', {}, 'Your last changes are not on the screen.'), ' They are in the spare store on this device, which does not answer now. Open the app again before you change anything.'), again()],
       both: () => [h('span', {}, h('strong', {}, 'NOT SAVED.'), ' What you changed just now is only in this window. What you changed before that is not on the screen: it is in the spare store on this device, which does not answer now. Write down what you changed just now, open the app again, and enter it once more.'), again(), what()],
-      gone: () => [h('span', {}, h('strong', {}, 'Your last changes may be missing.'), ' They did not fit in the app\'s storage, and the app was closed before they could be kept elsewhere. Please look at what you entered last.'),
-        h('button', { class: 'small', onclick: Store.noticeSeen }, 'OK')],
+      copy: () => [h('span', {}, h('strong', {}, 'Your data could not be read in its usual place.'), ` The app took the second copy that it keeps on this device. As far as it can tell nothing is missing. Please look at what you entered last.${lies}`), toBackup(), ok()],
+      older: () => [h('span', {}, h('strong', {}, 'Your last changes may be missing.'), r.back ? ` The data that has come in may be older than what the app could not open.${r.last ? ` (The last change in it from before that time is from ${new Date(r.last).toLocaleString()}.)` : ''} What the app could not open is kept on this device: see Library → Backup.` : ` One of the two copies of your data on this device could not be read. The app took the other one${r.last ? `; the last change in that is from ${new Date(r.last).toLocaleString()}` : ''}. Please look at what you entered last.${lies}`), toBackup(), ok()],
+      empty: () => [h('span', {}, h('strong', {}, 'Your own data is not on the screen.'), aside && Store.asides().every(Store.damaged) ? ' It is damaged or cut off. The app keeps it on this device: see Library → Backup. When you no longer need it, remove it there.'
+        : aside ? ' The app could not open it, and keeps it on this device. After an update of the app, let it try again: see Library → Backup. What you enter now is added to it then.'
+        : ' The app could not open it, and keeps it in the spare store on this device, which does not answer now. Open the app again later. What you enter now is saved as usual.'), toBackup()],
+      gone: () => [h('span', {}, h('strong', {}, 'Your last changes may be missing.'), ' They did not fit in the app\'s storage, and the app was closed before they could be kept elsewhere. Please look at what you entered last.'), ok()],
     };
     bar.innerHTML = '';
     bar.className = 'room-bar ' + (state || 'hidden');
-    if (state) bar.append(...parts[state]());
+    if (state) bar.append(...parts[state]().filter(Boolean));
     App.fitLayout();
     if (MapView.leaflet()) MapView.leaflet().invalidateSize();
   }

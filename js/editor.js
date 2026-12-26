@@ -73,14 +73,19 @@ window.Editor = (() => {
     const mine = [sv.edit || '', sv.at || 0], before = sv.goesOn || [];
     if ([mine, ...before.filter(e => e[1] >= mine[1])].some(e => Store.wasSaved(...e))) { persistDraft(); return false; }
     draftAt = mine[1]; edit = null; goesOn = before.concat([mine]).slice(-20);
-    if (!sv.isNew && !Store.marker(sv.id)) { persistDraft(); return false; } // the marker has since been deleted
-    id = sv.id; isNew = !!sv.isNew && !Store.marker(sv.id); openFacts = new Set(sv.openFacts || []);
+    // The marker is not there: it has been deleted since, or the data has gone back to an older state that does not know it yet
+    // (31.13). In that case the edit is all there is of it, and is offered as a new marker.
+    if (!sv.isNew && !old && Store.isDeleted('markers', sv.id)) { persistDraft(); return false; }
+    id = sv.id; isNew = !old; openFacts = new Set(sv.openFacts || []);
     draft = tidy(sv.draft); news = sv.news || null;
     setBase(null);
     if (!isNew) {
       // The saved marker may have moved on since that edit was kept (a sync just before the app was stopped).
       const m = copyOf(Store.marker(id));
-      base = tidy(sv.base || (draft.updatedAt === m.updatedAt ? m : inBoth(draft, m))); arrived = true;
+      // (Or back: then what the edit began with is newer than the saved marker, and would make every fact that is missing there
+      // look as if it had been removed on the other device. 31.13)
+      const was = sv.base && !(sv.base.updatedAt > m.updatedAt) ? sv.base : null;
+      base = tidy(was || (draft.updatedAt === m.updatedAt ? m : inBoth(draft, m))); arrived = true;
       takeIn();
       if (!isDirty()) { draft = null; id = null; news = null; editSaved(); persistDraft(); return false; } // it had been saved after all
     }

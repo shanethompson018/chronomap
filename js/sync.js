@@ -53,7 +53,8 @@ window.Sync = (() => {
   }
 
   // ---------- sign-in ----------
-  function loadToken() {
+  function loadToken() { // (what is in memory goes: it can be from a look at another account, `peek`)
+    token = null; expiresAt = 0;
     try { const t = JSON.parse(localStorage.getItem(TOKEN_KEY)); if (t && t.expiresAt > Date.now() + 60000) { token = t.token; expiresAt = t.expiresAt; } } catch (e) { /* ignore */ }
   }
   let freshToken = false; // a sign-in was just granted: ask Google which account it is before anything is synced
@@ -72,7 +73,7 @@ window.Sync = (() => {
   // So only a tap may ask: mode 'renew' (the same account again; the window closes by itself) or 'choose' (the
   // account chooser). An automatic sync passes no mode: it never opens a window, it waits for a tap on Sync.
   const NEEDS_TAP = 'sign-in needed';
-  async function getToken(mode) {
+  async function getToken(mode, keep = true) { // (`keep`: this sign-in is the app's own from now on)
     if (hasToken()) return token;
     if (!mode) throw new Error(NEEDS_TAP);
     if (!navigator.onLine) throw new Error('offline');
@@ -85,11 +86,11 @@ window.Sync = (() => {
       tokenClient.callback = resp => {
         clearTimeout(timeout);
         if (!resp || resp.error) { reject(new Error((resp && (resp.error_description || resp.error)) || 'sign-in failed')); return; }
-        token = resp.access_token; expiresAt = Date.now() + (Math.max(60, resp.expires_in || 3600) - 60) * 1000; saveToken();
+        token = resp.access_token; expiresAt = Date.now() + (Math.max(60, resp.expires_in || 3600) - 60) * 1000; if (keep) saveToken();
         freshToken = true;
         resolve(token);
       };
-      tokenClient.error_callback = err => { clearTimeout(timeout); reject(new Error(err && err.type === 'popup_failed_to_open' ? 'the Google sign-in window was blocked; allow popups for this site and click Sync again' : (err && err.type === 'popup_closed' ? 'sign-in cancelled' : 'sign-in failed'))); };
+      tokenClient.error_callback = err => { clearTimeout(timeout); reject(new Error(err && err.type === 'popup_failed_to_open' ? 'the Google sign-in window was blocked; allow popups for this site and try again' : (err && err.type === 'popup_closed' ? 'sign-in cancelled' : 'sign-in failed'))); };
       const user = Store.settings().driveUser;
       // renewing goes straight back to the account already in use; Sign in / Switch account offers the chooser
       tokenClient.requestAccessToken(mode === 'renew' && user ? { prompt: '', login_hint: user } : { prompt: 'select_account' });
@@ -235,9 +236,38 @@ window.Sync = (() => {
     return out;
   }
   const docText = doc => JSON.stringify(doc);
+  // Why a data file in Drive cannot be read, for the problems log. (What JSON.parse says itself would quote his data.)
+  const logUnread = e => Log.add('warn', 'a data file in Drive could not be read: ' + (e instanceof SyntaxError ? 'it is damaged or cut off' : e.message));
+  // What is in Drive, only to look at (31.13: js/rescue.js, when the data on this device could not be read). Nothing is made,
+  // changed or deleted there, and nothing here. `mode`: 'choose' asks for the account. Answers { account, files, failed, doc }:
+  // how many data files there are, how many of them cannot be read, and what the others hold together (null: nothing).
+  // The sign-in to another account than his own stays in memory: the next sync would send his data there. It becomes the
+  // app's own when he goes on with what is there (`keepSignIn`).
+  async function peek(mode) {
+    if (!configured()) throw new Error('sync is not set up in this version of the app');
+    if (!navigator.onLine) throw new Error('this device is offline');
+    const own = Store.settings().driveUser;
+    if (mode === 'choose') { token = null; expiresAt = 0; } else loadToken();
+    await getToken(mode || (own ? 'renew' : 'choose'), false);
+    const look = async () => {
+      const who = await (await api('about?fields=user(emailAddress,displayName)')).json(), account = (who.user && who.user.emailAddress) || '';
+      if (account && account === own) saveToken();
+      const files = oldestFirst(await listAll(`name='${DATA_NAME}' and trashed=false`, 'id,name,createdTime'));
+      let doc = null, failed = 0;
+      for (const f of files) {
+        const text = await (await download(f.id)).text();
+        try { const d = Store.readShared(text); doc = doc ? mergeDocs(doc, d) : d; } catch (e) { failed++; logUnread(e); }
+      }
+      return { account, files: files.length, failed, doc };
+    };
+    try { return await Store.within(look(), 90000); }
+    catch (e) { throw /^no answer$|fetch/i.test(e.message) ? new Error('Google Drive does not answer') : e; }
+  }
+  const keepSignIn = () => { if (hasToken()) saveToken(); };
 
   // ---------- the sync itself ----------
   async function run({ interactive = false, reason = '' } = {}) {
+    if (Store.stopped()) return false; // (the data here could not be read: nothing goes out and nothing comes in, 31.13)
     if (!configured()) { idleStatus(); return false; }
     if (!enabled() && !interactive) return false;
     // a run the system froze in the background may never finish: after three minutes a new one may start
@@ -258,7 +288,12 @@ window.Sync = (() => {
       const copies = oldestFirst(await listAll(`name='${DATA_NAME}' and trashed=false`, 'id,name,createdTime,modifiedTime,parents'));
       let dataId = copies.length ? copies[0].id : null;
       let remote = null, remoteText = null;
-      const parse = txt => { try { return Store.normalizeDoc(JSON.parse(txt)); } catch (e) { return null; } }; // brings an older layout up to date before merging
+      // A file that cannot be read stays as it is, and nothing is synced, when something on this device could not be read either
+      // (Store.careful, 31.13). (Otherwise it is replaced: C4.)
+      const careful = Store.careful(), held = e => Object.assign(new Error('the data in Google Drive cannot be read by this version of the app. It was left as it is, and nothing was synced'), { held: e instanceof SyntaxError ? 'damaged' : true });
+      const parse = txt => { // brings an older layout up to date before merging
+        try { return careful ? Store.readShared(txt) : Store.normalizeDoc(JSON.parse(txt)); } catch (e) { logUnread(e); if (careful) throw held(e); return null; }
+      };
       if (dataId) { remoteText = await (await download(dataId)).text(); remote = parse(remoteText); }
       for (const extra of copies.slice(1)) {
         const doc = parse(await (await download(extra.id)).text());
@@ -274,7 +309,8 @@ window.Sync = (() => {
       const localKey = sharedKey(local);
       let changedHere = sharedKey(merged) !== localKey;
       // (The copy from Drive can still name a marker that was deleted here: without that it may be what is here already.)
-      if (changedHere) { merged = Store.normalizeDoc(merged); changedHere = sharedKey(merged) !== localKey; }
+      if (changedHere) { try { merged = Store.normalizeDoc(merged); } catch (e) { logUnread(e); throw held(); } changedHere = sharedKey(merged) !== localKey; }
+      if (changedHere && !Store.sound(merged)) throw held(); // (an entry that makes no sense would come in here, and the next start would refuse it: 31.13)
       if (changedHere) Store.replaceSyncDoc(merged);
       Store.setSetting('sampleUntouched', false);
       const finalDoc = changedHere ? Store.exportSyncDoc() : local;
@@ -300,7 +336,7 @@ window.Sync = (() => {
       // 3. this device's problems log, so it can be read on another device
       await uploadLog(folderId);
 
-      Store.setSettings({ driveLastReport: report, driveLastSync: Date.now(), driveSync: true });
+      Store.setSettings(Object.assign({ driveLastReport: report, driveLastSync: Date.now(), driveSync: true }, Store.settings().driveCareful ? { driveCareful: false } : {}));
       idleStatus();
       Log.add('sync', `${reason || 'sync'}: done in ${((Date.now() - t0) / 1000).toFixed(1)} s` + (changedHere ? ', new data arrived' : '') + (uploaded ? ', wrote the Drive file' : ', nothing to write'));
       return true;
@@ -314,7 +350,7 @@ window.Sync = (() => {
       else if (e.message === NEEDS_TAP) setStatus('signin', signInAgain());
       else if (!hasToken()) setStatus('signin', 'Sign in to sync');
       else setStatus('error', 'Sync failed');
-      if (interactive && e.message !== 'offline') UI.toast('Sync: ' + e.message, 'error');
+      if (interactive && e.message !== 'offline') UI.toast('Sync: ' + e.message + (e.held ? '. What you can do: Library → Sync' : ''), 'error');
       return false;
     } finally {
       if (runNo === my) { // (a run that was overtaken after freezing must not clear the newer one's flag)
@@ -341,7 +377,9 @@ window.Sync = (() => {
       }
     }
     const ids = new Set(photos.map(p => p.id));
-    for (const [pid, f] of remoteByPid) if (!ids.has(pid)) await api(`files/${f.id}`, { method: 'DELETE' });
+    // (Not while something lies aside here that could not be read, or may do so because the spare store does not answer: its images
+    // stay in Drive then, as they do on this device. 31.13)
+    if (!Store.asides().length && !Store.room().shut) for (const [pid, f] of remoteByPid) if (!ids.has(pid)) await api(`files/${f.id}`, { method: 'DELETE' });
     if (changed) Store.notify({ type: 'photos' });
   }
   // ---------- the problems log travels too ----------
@@ -413,5 +451,5 @@ window.Sync = (() => {
   }
   function folderUrl() { const id = Store.settings().driveFolderId; return id ? `https://drive.google.com/drive/folders/${id}` : null; }
 
-  return { init, run, signIn, signOut, schedule, flush, otherLogs, mergeDocs, folderUrl, status: () => status, lastError: () => lastError, enabled, configured, hasToken, timeAgo };
+  return { init, run, signIn, signOut, schedule, flush, otherLogs, mergeDocs, peek, keepSignIn, folderUrl, status: () => status, lastError: () => lastError, enabled, configured, hasToken, timeAgo };
 })();

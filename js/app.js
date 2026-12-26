@@ -219,9 +219,10 @@ window.App = (() => {
 
   function init() {
     try {
-      Store.load();
-      applyEink(detectEink());
+      const stop = Store.load(true) === false; // (31.13)
+      applyEink((stop && !Store.stopped().settings) || detectEink()); // (the page of js/rescue.js in the light look when nobody knows which screen this is)
       applySize(readSize(), false);
+      if (stop) { Rescue.show(); registerServiceWorker(); return; } // nothing else may run now; a corrected version of the app still comes in, and reloads the page
       Relations.init();
       MapView.init();
       Editor.init();
@@ -234,8 +235,12 @@ window.App = (() => {
       Room.init();
       Photos.init().catch(err => console.warn('Photos failed to load', err));
       Sync.init();
+      window.addEventListener('storage', e => { if (Store.backElsewhere(e)) location.reload(); }); // (31.13)
+      Store.started(); // from here on it saves (31.13: before that, both copies of his data stay as they were)
     } catch (e) {
       console.error(e);
+      if (window.L && window.d3 && Store.giveUp(e)) { Rescue.show(); registerServiceWorker(); return; } // (31.13; without the two libraries it is not the data)
+      if (window.L) Store.started(); // the map may work all the same: what he enters there is saved
       document.body.insertAdjacentHTML('afterbegin', `<div style="padding:20px;color:#f66">Start-up error: ${UI.esc(e.message)}. If this page was opened without an internet connection, the map and graph libraries could not load.</div>`);
       return;
     }
@@ -299,8 +304,10 @@ window.App = (() => {
 
   // Installable app: the service worker caches the app files so it opens offline and from the home screen.
   // Browsers only allow this over https or localhost, so it is skipped when opened as a file.
+  let registered = false;
   function registerServiceWorker() {
-    if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+    if (registered || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+    registered = true;
     // The test copy on this PC (localhost) keeps no offline cache, so a changed file is always the one on screen.
     // A worker and cache left from before are removed. Adding "?sw=1" to the address turns the cache on there,
     // for testing the cache itself.
@@ -315,7 +322,7 @@ window.App = (() => {
     // A new release installs as a new worker. If nothing is being edited the page reloads itself so every file
     // is from the same release; otherwise a toast offers Reload.
     let reloading = false;
-    const isBusy = () => (window.Editor && Editor.isOpen()) || (window.MapView && MapView.isPicking()) || Store.room().kept === 'window' || Store.room().busy; // (31.5: a change that is only in this window)
+    const isBusy = () => (window.Editor && Editor.isOpen()) || (window.Rescue && Rescue.busy()) || (window.MapView && MapView.isPicking()) || Store.room().kept === 'window' || Store.room().busy; // (31.5: a change that is only in this window)
     const hadWorker = !!navigator.serviceWorker.controller; // false on the very first visit: the files on screen are already the newest
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloading || !hadWorker) return;

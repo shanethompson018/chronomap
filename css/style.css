@@ -67,8 +67,20 @@ h2, h3, h4 { margin: 0; }
 /* ---------- the notice about a full storage (31.5), above everything but dialogs ---------- */
 .room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex: none; padding: 6px 14px; background: var(--bg3); border-bottom: 1px solid var(--border); font-size: calc(13px * var(--fs)); }
 .room-bar > span { flex: 1 1 calc(300px * var(--fs)); min-width: 0; }
-.room-bar.spare, .room-bar.window, .room-bar.unread, .room-bar.gone { border-bottom: 3px solid var(--danger); }
+.room-bar.spare, .room-bar.window, .room-bar.unread, .room-bar.gone, .room-bar.copy, .room-bar.older { border-bottom: 3px solid var(--danger); }
 body.eink .room-bar { background: #fff; border-bottom: 3px solid #000; }
+/* The page that takes the place of the app when the data could not be read (js/rescue.js) */
+body.stopped > *:not(.rescue):not(#toast-host) { display: none !important; }
+.rescue { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 24px 16px 48px; }
+.rescue-box { max-width: calc(760px * var(--fs)); margin: 0 auto; line-height: 1.5; font-size: calc(15px * var(--fs)); }
+.rescue h1 { margin: 0 0 8px; font-size: calc(24px * var(--fs)); }
+.rescue h2 { margin: 18px 0 8px; font-size: calc(17px * var(--fs)); }
+.rescue-way { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--border); }
+.rescue-way > button { flex: 0 0 calc(250px * var(--fs)); max-width: 100%; }
+.rescue-way > div { flex: 1 1 calc(300px * var(--fs)); min-width: 0; }
+.rescue-says:not(:empty) { margin-top: 6px; font-weight: 600; }
+.rescue-says.bad { color: var(--danger); }
+.rescue .small { font-size: calc(12px * var(--fs)); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .room-info p { margin: 0 0 10px; }
 .room-info h3 { font-size: calc(14px * var(--fs)); margin: 14px 0 6px; }
 .room-info ul { margin: 0; padding-left: 20px; }

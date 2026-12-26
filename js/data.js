@@ -23,7 +23,7 @@ window.DataTab = (() => {
     document.addEventListener('chrono-room', () => { if (sub === 'backup' && roomShown !== roomNow()) redraw(); }); // (where a save went is known a moment after it: 31.5)
     host.addEventListener('focusout', () => setTimeout(() => { if (stale && !typing() && App.currentTab() === 'data') render(); }, 150));
   }
-  let roomShown = ''; const roomNow = () => { const r = Store.room(); return r.kept + r.notice; }; // what Library → Backup says about where the data is
+  let roomShown = ''; const roomNow = () => { const r = Store.room(); return r.kept + r.notice + Store.asides().map(a => a.at); }; // what Library → Backup says about where the data is
   function show(which) { if (which) setSub(which); else render(); }
 
   const KIND_OPTS = [['pin', 'Pin'], ['area', 'Area'], ['path', 'Path']];
@@ -61,6 +61,10 @@ window.DataTab = (() => {
       statusLine.innerHTML = '';
       statusLine.append(h('strong', {}, { off: 'Not signed in', signin: 'Signed out (sign in to sync)', syncing: cur.text, ok: 'Signed in · ' + cur.text, error: 'Sync failed', offline: 'Offline' }[cur.state] || cur.text));
       if (cur.state === 'error' && Sync.lastError()) statusLine.append(h('div', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, Sync.lastError().message));
+      const held = cur.state === 'error' && Sync.lastError() && Sync.lastError().held; // (31.13)
+      if (held) statusLine.append(h('p', { class: 'hint' }, 'Nothing of yours is lost: what you enter stays on this device, and nothing goes to Google Drive until the app can read what is there. '
+        + (held === 'damaged' ? 'The file there is damaged or cut off, so a newer version of the app will hardly help. If this device shows your own data:' : 'A newer version of the app most likely can; the app looks for one every time it opens. Only if that never helps, and only if this device shows your own data:')
+        + ' open the Drive folder and delete the file chronomap-data.json there. The next sync then puts the data of this device in its place.'));
       const ss = Store.settings();
       if (ss.driveUser) statusLine.append(h('div', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, 'Google account: ', h('strong', {}, ss.driveUser), ' (every device must show the same account)'));
       if (ss.driveLastSync) statusLine.append(h('div', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, 'Last successful sync: ' + new Date(ss.driveLastSync).toLocaleString()));
@@ -91,7 +95,7 @@ window.DataTab = (() => {
         Sync.enabled() ? h('button', { onclick: () => { if (confirm('Stop syncing on this device? Your data stays here and in Drive; nothing is deleted.')) { Sync.signOut(); render(); } } }, 'Sign out') : null,
         folder ? h('a', { href: folder, target: '_blank', rel: 'noopener', style: { color: 'var(--accent)' } }, 'Open the Drive folder ↗') : null,
         h('span', { class: 'spacer' }),
-        s.sampleUntouched ? h('span', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, 'This device still shows the untouched sample; the first sync will replace it with what is in Drive.') : null));
+        s.sampleUntouched && Store.markers().length ? h('span', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, 'This device still shows the untouched sample; the first sync will replace it with what is in Drive.') : null));
   }
 
   function relationsSection() {
@@ -213,6 +217,8 @@ window.DataTab = (() => {
       grid);
   }
 
+  // In an app that he has started empty, what comes with the app cannot be deleted (31.13, Store.comesBack).
+  const stays = r => { const no = Store.comesBack(r); if (no) UI.toast('This comes with the app. You can delete it when your own data is on the screen again.', 'error'); return no; };
   function categoriesSection() {
     const table = h('table', { class: 'grid' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Icon'), h('th', {}, 'Name'), h('th', {}, 'Colour'), h('th', {}, 'Default kind'), h('th', {}, 'Fields (comma separated)'), h('th', {}, 'Default source'), h('th', {}, 'Usual facts'), h('th', {}, 'Markers'), h('th', {}))));
@@ -231,7 +237,7 @@ window.DataTab = (() => {
         h('td', { class: 'narrow' }, srcSel),
         h('td', { class: 'narrow' }, h('button', { class: 'small', title: 'Which fact types this category offers first', onclick: () => pickFactTypes(c) }, `${Facts.defaultTypeIdsFor(c).length} facts…`)),
         h('td', { class: 'narrow muted' }, count),
-        h('td', { class: 'narrow' }, h('button', { class: 'small danger', onclick: () => { if (confirm(`Delete category "${c.name}"? Its ${count} marker(s) become uncategorised.`)) Store.deleteCategory(c.id); } }, '✕'))));
+        h('td', { class: 'narrow' }, h('button', { class: 'small danger', onclick: () => { if (!stays(c) && confirm(`Delete category "${c.name}"? Its ${count} marker(s) become uncategorised.`)) Store.deleteCategory(c.id); } }, '✕'))));
     }
     return h('div', { class: 'data-section' },
       h('h2', {}, 'Categories', h('span', { class: 'spacer' }), h('button', { class: 'small', onclick: () => { const name = prompt('Category name:'); if (name && name.trim()) Store.addCategory({ name: name.trim(), color: randomColor() }); } }, '+ Add category')),
@@ -257,7 +263,7 @@ window.DataTab = (() => {
         cell(t.toLabel, v => Store.updateLinkType(t.id, { toLabel: v }), { placeholder: 'e.g. child' }),
         h('td', { class: 'narrow' }, top),
         h('td', { class: 'narrow muted' }, count),
-        h('td', { class: 'narrow' }, h('button', { class: 'small danger', onclick: () => { if (confirm(`Delete tie type "${t.name}"? Roles that use it stop making ties (${count} tie(s) now).`)) Store.deleteLinkType(t.id); } }, '✕'))));
+        h('td', { class: 'narrow' }, h('button', { class: 'small danger', onclick: () => { if (!stays(t) && confirm(`Delete tie type "${t.name}"? Roles that use it stop making ties (${count} tie(s) now).`)) Store.deleteLinkType(t.id); } }, '✕'))));
     }
     return h('div', { class: 'data-section' },
       h('h2', {}, 'Tie types', h('span', { class: 'spacer' }), h('button', { class: 'small', onclick: () => { const name = prompt('Tie type name (e.g. "Parent of", "Works for", "Phoned"):'); if (name && name.trim()) Store.addLinkType({ name: name.trim(), color: randomColor(), directed: confirm('Is this link directed (one-way, like "Parent of")?\nOK = directed, Cancel = mutual (like "Spouse of").') }); } }, '+ Add tie type')),
@@ -285,7 +291,7 @@ window.DataTab = (() => {
         h('td', { class: 'narrow muted' }, used.get(t.id) || 0),
         h('td', { class: 'narrow' },
           h('button', { class: 'small', onclick: () => editFactType(t.id) }, '✏️'), ' ',
-          h('button', { class: 'small danger', title: 'Delete (facts of this type become plain Notes)', onclick: () => { if (confirm(`Delete fact type "${t.name}"? ${used.get(t.id) || 0} fact(s) of this type become plain Notes.`)) Store.deleteFactType(t.id); } }, '✕'))));
+          h('button', { class: 'small danger', title: 'Delete (facts of this type become plain Notes)', onclick: () => { if (!stays(t) && confirm(`Delete fact type "${t.name}"? ${used.get(t.id) || 0} fact(s) of this type become plain Notes.`)) Store.deleteFactType(t.id); } }, '✕'))));
     }
     return h('div', { class: 'data-section' },
       h('h2', {}, 'Fact types', h('span', { class: 'spacer' }), h('button', { class: 'small', onclick: () => editFactType(null) }, '+ Add fact type')),
@@ -488,8 +494,10 @@ window.DataTab = (() => {
       const reader = new FileReader();
       reader.onload = async () => {
         try {
-          const parsed = JSON.parse(reader.result), ask = mode.value === 'replace' ? 'Replace ALL current data with the file? This cannot be undone.' + lostToo()
-            : Editor.unsaved() ? `Importing now would lose ${Editor.unsaved()}. Import anyway?` : '';
+          const parsed = JSON.parse(reader.result), half = parsed && parsed.notRead && Store.readFile(reader.result).rest; // (31.13)
+          const ask = (half ? 'One of the two copies in this file cannot be read by this version of the app, and is left out. ' : '')
+            + (mode.value === 'replace' ? 'Replace ALL current data with the file? This cannot be undone.' + lostToo()
+              : Editor.unsaved() ? `Importing now would lose ${Editor.unsaved()}. Import anyway?` : half ? 'Import the other one?' : '');
           if (ask && !confirm(ask)) return;
           const r = Store.importJSON(reader.result, mode.value);
           const n = await Photos.importAll(parsed.photoData);
@@ -517,18 +525,51 @@ window.DataTab = (() => {
         exportBtn, h('label', { style: { display: 'flex', gap: '4px', alignItems: 'center' } }, withPhotos, ' include photos'),
         h('button', { onclick: () => file.click() }, '⬆ Import JSON'), mode, file,
         h('span', { class: 'spacer' }),
-        h('button', { onclick: () => { if (confirm('Load the sample dataset? This replaces your current data (export first if you want to keep it).' + lostToo())) Store.resetToSample(); } }, 'Load sample data'),
+        Store.settings().startedEmpty > 0 ? null : h('button', { onclick: () => { if (confirm('Load the sample dataset? This replaces your current data (export first if you want to keep it).' + lostToo())) Store.resetToSample(); } }, 'Load sample data'),
         h('button', { class: 'danger', onclick: () => { if (confirm('Delete ALL markers, ties, categories and link types?' + lostToo()) && confirm('Really delete everything? Export first if unsure.')) Store.clearAll(); } }, 'Clear everything')),
-      h('p', { class: 'hint' }, 'An import counts as a change made now. With sync on, everything the file holds also replaces the same items on your other devices at the next sync, even where they were changed after the file was made.'),
+      h('p', { class: 'hint' }, Store.settings().startedEmpty > 0 ? 'As long as your own data is not on the screen, what you import keeps the dates that it has in the file. What is newer in Google Drive, or in the data below, then counts when that comes back.' : 'An import counts as a change made now. With sync on, everything the file holds also replaces the same items on your other devices at the next sync, even where they were changed after the file was made.' + (Store.asides().length ? ' The same goes for the data below, when you read that again.' : '')),
+      Store.asides().length ? asideSection() : null,
       Room.matters() ? h('div', {}, h('h2', { style: { marginTop: '22px' } }, 'Room for your data'), Room.info()) : null);
+  }
+  // Data that could not be read at a start, and was put aside so that nothing is lost (31.13).
+  function asideSection() {
+    const work = async (btn, what) => { btn.disabled = true; try { await what(); } catch (e) { UI.toast('That did not work: ' + e.message, 'error'); } btn.disabled = false; };
+    async function toFile(a) {
+      const t = await Store.asideTexts(a.at);
+      UI.toast((await Rescue.toFile(Object.assign({ why: a.why, begun: a.begun }, t), { version: a.version, at: a.at })).says);
+    }
+    async function tryAgain(a) {
+      const t = await Store.asideTexts(a.at);
+      let got; try { got = Store.readAgain(t); } catch (e) { UI.toast('This version of the app cannot read it either. It stays here.', 'error'); return; }
+      const { doc, rest } = got, { markers, last } = Store.summary(doc), nothing = Store.settings().sampleUntouched; // (nothing of his is on the screen)
+      const here = Store.staysHere(doc), all = here.markers + here.rest, few = [here.markers ? `${here.markers} marker${here.markers === 1 ? '' : 's'}` : '', here.rest ? `${here.rest} other entr${here.rest === 1 ? 'y' : 'ies'} (sources, time gaps, images, categories or types)` : ''].filter(Boolean).join(' and ');
+      const stay = all ? ` For ${few} that is the one here, because you changed, imported or deleted it after that. If you want ${all === 1 ? 'that one' : 'those'} from this data instead: press Cancel, save this data as a file, and import that file.` : '';
+      const unsure = a.begun ? ` The app could not open with this once${a.version === window.ChronoVersion ? ', and this is still the same version of it' : ''}. Whether it can now shows only at the next start` + (nothing ? '.' : ', so your data as it is now is saved in your downloads first: if the app does not open then, go on with that file.') : '';
+      if (!confirm(`${rest ? 'One of the two copies in it can be read now, the other one still cannot and stays here' : 'It can be read now'}. It holds ${markers} marker${markers === 1 ? '' : 's'}${last ? `; the last change in it is from ${new Date(last).toLocaleString()}` : ''}.\n\nJoin it with your data? This works like a sync: where both have the same marker, source and so on, the one that was changed last is kept.${stay}${unsure}`)) return;
+      if (a.begun && !nothing && !await exportFile(true)) return;
+      Store.takeIn(doc, a); Sync.schedule(3000);
+      const safe = await Store.onDisk(); if (safe) await Store.removeAside(a.at, rest, last);
+      Room.say('Joined with your data', 'Joined with your data.'); render();
+      if (!safe) UI.toast('It also stays here: a second copy of your data could not be made now. Try again later.');
+    }
+    return h('div', {}, h('h2', { style: { marginTop: '22px' } }, 'Data that could not be read'),
+      h('p', { class: 'hint' }, 'The app could not read this at a start, or did not open with it, and put it aside, so that nothing is lost. After an update of the app, let it try again. As long as it is here, its images stay on this device too.'),
+      Store.asides().map(a => h('div', { class: 'backup-row', style: { marginBottom: '8px' } },
+        h('span', {}, `Put aside on ${new Date(a.at).toLocaleString()} (${Room.kb(a.size)})${Store.damaged(a) ? '. It is damaged or cut off: an update of the app will hardly help, but with the file somebody may repair it.' : ''}`),
+        h('button', { onclick: e => work(e.target, () => tryAgain(a)) }, 'Try to read it again'),
+        h('button', { onclick: e => work(e.target, () => toFile(a)) }, '⬇ Save as a file'),
+        h('button', { class: 'danger', onclick: e => work(e.target, async () => { if (!confirm('Remove this data from this device for good? The app could not ' + (a.begun ? 'open with' : 'read') + ' it. Save it as a file first if you are not sure.')) return; await Store.removeAside(a.at); render(); }) }, 'Remove it'))));
   }
   // Everything in one file; the Export button of the notice about a full storage (room.js) uses it too.
   async function exportFile(withPhotos) {
     try {
       const data = JSON.parse(Store.exportJSON());
-      if (withPhotos) data.photoData = await Photos.exportAll();
+      const bad = [];
+      if (withPhotos) data.photoData = await Photos.exportAll(false, bad);
       UI.download(`chronomap-${Dates.iso(Dates.today())}.json`, JSON.stringify(data, null, 1));
-    } catch (e) { UI.toast('Export failed: ' + e.message, 'error'); }
+      if (bad.length) UI.toast(`${bad.length} image${bad.length === 1 ? '' : 's'} on this device cannot be read and ${bad.length === 1 ? 'is' : 'are'} not in the file`, 'error');
+      return true;
+    } catch (e) { UI.toast('Export failed: ' + e.message, 'error'); return false; }
   }
 
   function randomColor() { const hues = [0, 30, 60, 120, 180, 210, 260, 300]; return hslToHex(hues[Math.floor(Math.random() * hues.length)], 65, 55); }
