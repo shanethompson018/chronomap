@@ -60,6 +60,9 @@ https://shanethompson018.github.io/chronomap/ (GitHub Pages, branch `main`, publ
   store first. While `Store.stopped()` stands (js/rescue.js), nothing may be saved, deleted or sent.
 - In a sync the later `updatedAt` wins. Every change and deletion of a record gets its time from `touch` / `tombstone` in
   `js/store.js`, never from `Date.now()`.
+- What a device brings to its **first** sync with a folder in Drive goes through `Store.newcomer`, and two documents of one device are
+  joined by `together` in `js/store.js`, never by `Sync.mergeDocs` alone (31.14). Categories, types and sample markers have the same
+  ids on every device: what became of them before the first sync must not count against his data in Drive.
 - A tie type that comes with the app is recognised by its id (`Store.tieIds('Parent of')`), never by its name: he may rename it.
 - Basemaps are Esri and OpenTopoMap only. Never add the OpenStreetMap tile server (it blocks the app).
 - Words used on screen: Marker, Fact, Fact type, Tie, Tie type, Time gap, Limit, Location, Begins / Ends,

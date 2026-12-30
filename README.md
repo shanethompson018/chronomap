@@ -60,10 +60,21 @@ open copies of the app show a "Reload" notice.
 * **In an empty app that you have started from that page**, a line above the tabs says that your own data is not on the
   screen. What you enter there is added to your own data when that is back. The categories and types that come with the app
   can be changed there, but not deleted. Where you had changed one yourself before, your own version counts again then.
-* The first time it opens it shows a sample dataset (the American founding era). Replace it any time with **Library →
-  Backup → Clear everything** or **Load sample data**. **On a further device, do not clear anything before its first sync:**
-  sign in to Google Drive there, and the sample data gives way to your own by itself. (Clearing first takes your fact types,
-  tie types and categories out of the data in Google Drive. To be repaired: C10 in `docs/review-2026-12-24.md`.)
+* The first time it opens it shows a sample dataset (the American founding era). On your first device, clear it away with
+  **Library → Backup → Clear everything**. On a further device just sign in to Google Drive: the sample data gives way to
+  your own by itself.
+* **Clear everything** (Library → Backup) deletes all markers with their facts, time gaps, sources and images, and the
+  categories, fact types and tie types you made yourself. Those that come with the app are there again as at the very first
+  start, so you can enter something at once. Where it counts depends on the sync, and the question before it says so:
+  * if this device syncs, it counts everywhere: on this device, in Google Drive and, at their next sync, on your other
+    devices;
+  * if it is signed out, or has never synced, it counts only on this device. When you sign in, everything that is in Google
+    Drive comes back. Only what you entered on this device since its last sync is gone for good.
+* **Load sample data** (Library → Backup) puts the sample dataset in place of everything on this device, and only there.
+  While a device syncs, the button is not shown: sign out first (Library → Sync → Sign out). When you sign in again, the
+  sample data gives way to your own.
+* If you delete one of the app's own categories or types on a further device **before its first sign-in**, that does not count
+  against your data in Google Drive: it is back after the sign-in. Delete it again then, and it is gone everywhere.
 
 ## Same data on every device: Google Drive sync
 
@@ -83,7 +94,8 @@ in your Drive with `chronomap-data.json` and a `photos` folder. From then on:
   removed goes into the form beside your own unsaved changes, and a bar above the form says what came.
   If both devices changed the same box, yours stays and the bar shows both: Save keeps yours, Close
   keeps the other. Only a fact you remove yourself counts as removed by you;
-* a device that still shows the untouched sample data takes whatever is in Drive on its first sync;
+* a device that still shows the untouched sample data, or that you have cleared only for itself, takes whatever is in Drive
+  at its next sync;
 * Google's sign-in lasts about an hour at a time. When it lapses the button says "Sign in"; one click
   (and sometimes a short Google popup that closes itself) renews it. Allow popups for the site if the
   browser blocks that window.

@@ -17,8 +17,10 @@ cross items off as they land. We go through it one item at a time.
   version. What was noticed on the way stands at the end of 31.11. **31.12 (a tie type that comes with the app did not
   stay renamed or deleted) built 25 Dec 2026** (version 15:43); not checked on the Boox. Both devices must have opened the
   new version. **31.13 (data that could not be read at the start was replaced by the sample data) built 26 Dec 2026**
-  (version 18:04); not checked on the Boox. The rest of the report waits for him, C4 first; its own order is at the top of
-  the report, and questions D1 to D7 need his answers.
+  (version 18:04); not checked on the Boox. **31.14 ("Clear everything" and "Load sample data" could take his types out of
+  Google Drive) built 29 Dec 2026** (version 19:18); not checked on the Boox. Both devices must have opened the new version
+  for it to hold. The rest of the report waits for him, C4 first; its own order is at the top of the report, and questions D1
+  to D7 need his answers.
 - **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
   error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
   the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are built
@@ -2957,7 +2959,8 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
   * **On a new device, "Clear everything" pressed before the first sign-in takes the fact types, tie types and categories out
     of the data in Google Drive at that sign-in; every fact becomes a "Note", on the other device too.** Tried with the
     version of 25 Dec, 15:43. Until it is repaired (with C10 in the report): on a further device sign in first; the sample
-    data gives way by itself. The README says so now; before, it recommended that button for the sample data.
+    data gives way by itself. The README says so now; before, it recommended that button for the sample data. (Repaired with
+    31.14.)
   * Every import doubles the list of what was deleted: 20 entries are 5,120 after eight imports without a sync in between. It
     only takes room, and the next sync makes it single again. (Found by another session.)
   * A Network view that is saved in a session in which the spare store does not answer can be gone after a crash.
@@ -2974,4 +2977,153 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
     name of the role. And a role that he takes out of a type there is gone from his own data too, if he had never changed that
     type.
   * "Remove it" for his own data in the empty app ends that protection for his types: from then on this is an ordinary app,
-    and "Clear everything" before a sign-in does there what the first point says.
+    and "Clear everything" before a sign-in does there what the first point says. (Repaired with 31.14.)
+
+- [x] **31.14 "Clear everything" and "Load sample data" count only where he means it, and leave an app in which he can go on.**
+  (C10 in the report.)
+  **What is wrong.** Tried on 26 Dec 2026 in the version of 18:04, with made-up records on two devices and a pretend Google Drive.
+  His data there had 43 lines (markers, categories, types and so on).
+  * **A new device,** "Clear everything" before the first sign-in: at the sign-in 39 of the 43 are gone from Google Drive and from
+    the other device. The markers stay, but without their types and categories.
+  * **A device that has synced** is signed out, cleared, and signed in again: all 43 are gone, there and on the other device,
+    without a word. Worse than the report says.
+  * "Load sample data" on a device that does not sync, and then any change in it: 7 to 11 lines gone at the sign-in, and 20 to 30
+    lines of the sample data among his own. With sync on it has no effect, because his own data is back seconds later, unless he
+    changes something in those seconds: then the sample takes the place of his data everywhere.
+  * One category or type deleted by itself on a new device: 1 to 5 lines gone at the sign-in. The sample markers that had it come
+    into his own data.
+  * After "Clear everything" there are no categories, fact types or tie types at all, not even after a restart, so he cannot
+    enter a fact.
+  * The question before it does not say that, with sync on, Google Drive and the other devices are emptied too, and it speaks of
+    "link types", which the app calls tie types.
+
+  The cause: every device has the same categories, types and sample markers, under the same hidden numbers. "Clear everything"
+  marks them as deleted, just now, and at the next sync the later one counts.
+
+  **31.14 as planned** ("Yes, build it", 26 Dec 2026):
+  * **Where "Clear everything" counts depends on sync.** On a device that syncs: on this device, in Google Drive and, at their
+    next sync, on the other devices. On one that is signed out or has never synced: only there. When he signs in, everything
+    that is in Google Drive comes back; only what he entered there since the last sync is gone.
+  * **After it he can enter something at once.** The categories, fact types and tie types that come with the app are there as at
+    the very first start, also those he had changed or deleted. With sync on, those he made himself are gone, and both devices
+    end up with the same.
+  * **"Load sample data" is offered only while the device does not sync,** and counts only there.
+  * **One category or type of the app that he deletes before the first sign-in of a device no longer counts against Google
+    Drive.** It is back after the sign-in, if it is there; deleted again, it is gone everywhere. On a device that syncs, a type
+    that he deletes stays away, as since 31.12.
+  * **The question says in plain words what will be gone and where.**
+  * Everything else that he changes or deletes himself counts as now: the later change wins. An import too (26.5).
+
+  **31.14 as built** (26 to 29 Dec 2026). As planned. What had to be decided on the way:
+  * **What a device brings along at its first sign-in:** everything he has entered on it. Of the sample data only what he has
+    changed there, and what one of his entries names, so that the father of one of his is not missing afterwards. The same goes
+    for the marker in a fact that he has entered or corrected on a sample marker, and for the book on a sample marker that he
+    has changed. One of the app's own categories or types comes along only if he has changed it there and that is the later
+    change, or if Google Drive has never heard of it.
+  * **What he has deleted there before that sign-in:** his own entries stay deleted, everywhere, as always. The app's
+    categories and types come back, if they are in Google Drive. Something of the sample data goes from Google Drive too, but
+    only if it is there as it came and nothing of his names it.
+  * **With another Google account,** when he goes over to it or comes back from it: what "Clear everything" took away in the one
+    stays in the other. What he deleted one by one is gone in both, as always (not the app's own categories and types: they come
+    back, as at any first sign-in).
+  * **While a sync is running:** if he signs out in the middle of it, or goes over to another account, that sync stops there.
+    It joins nothing any more and does not switch the sync on again. And clearing one device for itself never deletes an image
+    in Google Drive.
+  * **A crash or a power cut soon after the clearing:** of the second copy on the device only what came after the clearing
+    counts. Without that a crash would have brought back what he had cleared.
+  * **A crash, and the second copy does not answer when the app opens again:** what it holds comes in as soon as it answers, also
+    when he has signed in since, or has cleared the sample data that he saw then. If he has cleared his own data in the
+    meantime, what was on the screen then stays away, also if he had changed it in the session that the crash took. What he had
+    not seen is added, and changes nothing else: so what has come out of Google Drive since stays as it is there. The app writes
+    down what he saw, entry by entry, and forgets the list as soon as the second copy has answered. And a "Clear everything" for
+    all devices in the session that the crash took does not count any more once he has cleared only this device: he has been
+    told since that what is in Google Drive stays. (Four earlier forms of this rule could lose an entry in some order of events,
+    where the version in use does not, a fifth let what he had deleted before the crash count once more, a sixth forgot a
+    clearing for all devices after a second crash, a seventh took a device that had synced for one that had not, and an eighth
+    let the deletion of one of the app's types count that it had just left out. The tests found three of them, the independent
+    review the other five, and all were put right before anything went out. The lesson: no single time can tell what he has seen.)
+  * **Data that lay aside** because the app could not read it (31.13) comes in, when it can be read again, as at a first
+    sign-in: it knows nothing of what has happened since.
+  * **The deletion of one of the app's categories** is remembered for good, as that of its types since 31.12. It used to be
+    forgotten after half a year, and a new device would have brought the category back.
+
+  **Tested** with made-up `T-` records in a real Chrome, on pages of their own, away from his data and from the live site:
+  * **The buttons, each case by itself:** on a new device, one that syncs, one that is signed out, one with data that could not
+    be read, and one that he has started empty; with two devices, two windows, two Google accounts, crashes, a second copy
+    that does not answer, and images: 213 cases. And 560 times something that he does in the middle of a sync.
+  * **Made-up stories** of two devices and two Google accounts, in which both buttons are pressed at any time, with crashes,
+    backup files, and the older version on one of the devices: 6,242 in the last round. In none was something back that had been
+    cleared. In one of them two entries were lost; that takes two Google accounts (below, "Noticed", and it was so before).
+    Another 4,560 are full of crashes and of starts at which the second copy does not answer. They were checked by a plain list of
+    what he had entered, seen and cleared, without any times: nothing lost, nothing back. 1,100 more ask only whether everything in
+    Google Drive is still there, to the letter, after he has cleared one device following such a crash: it was. Then each of the
+    100 rules in the change was taken out by itself: the tests noticed every one.
+  * **The real page,** at PC size and at the size of the Boox with E-ink: every question word for word, what Cancel and OK do,
+    and right after "Clear everything" a marker with a fact entered with the real button and boxes.
+  * **An ordinary start and save are as fast as before.** At a first sign-in with 2,700 KB of data the new part takes less than
+    half a second on a slow device.
+  * **Everything that was checked for 31.5 to 31.13 once more:** 215 tests with more than 20,000 single checks. Three of those checks
+    fail, in the version in use as well: in two of them the app does on purpose what the test calls wrong (31.13), and the third
+    takes the older of two changes for the later one.
+  * **An independent review** by two who knew only the change and this plan, each with tests of their own. They found nothing
+    that hits ordinary use. What they found was put right:
+    * five forms of the rule for a crash (above);
+    * what he deletes on a day in the wrong Google account came back in his own;
+    * the marker named in a fact that he had entered or corrected on a sample marker stayed behind at a first sign-in;
+    * a clearing in the first moment of a sync with another account was half forgotten;
+    * a tie type of the app that he had renamed long ago could stand there twice after a clearing;
+    * a tie type of the app that he had deleted could be back when he had changed a fact type that uses it on a new device, or
+      was back under a new name that he had given it there, but not in the fact types that use it;
+    * a "Clear everything" for all devices that a crash had interrupted could still empty Google Drive long after he had cleared
+      only this device (in the version in use too);
+    * with two Google accounts, a "Clear everything" in the one could empty the other after a crash (in the version in use too).
+  Not checked on the Boox, with real Google sign-in, or with his own data.
+
+  **Taking it back:** by itself. The version before does not know the new marks on a device and leaves them alone. But as long
+  as one of the two devices has the version before, "Clear everything" there still does what it did. So both need the new version before
+  he presses either button. And a device that was cleared while signed out **with the version before**, and signs in only afterwards,
+  still takes his types and entries out of Google Drive, whatever version it has by then.
+
+  **Noticed on the way, not repaired.** These came with the change. Each is rare, and only by the last two can something
+  be lost that he did not clear away:
+  * "Clear everything" can count for less than the question said: in the few seconds in which a device syncs for the very first
+    time; if he goes over to another Google account before the clearing has reached Google Drive; after a crash seconds after it, if
+    data that could not be read had just been read again; and if a crash has brought back a text from before he signed out.
+    Something is there again then, and he can clear once more.
+  * An image whose upload was not finished when he signed out and cleared this device is gone, but its entry is in Google Drive.
+  * A new device, an entry, a crash, and the second copy does not answer: he sees the sample data without his entry. If he clears
+    that, the entry is back at the next opening, and the sample data with it.
+  * He clears one device for itself, a crash within seconds, and the second copy does not answer at the next opening: his old data
+    stands there once more. A marker that he changes then is kept with the change, but its ties to what he had cleared are gone. When
+    he signs in, that version takes the place of the one in Google Drive, so they are gone there too. (In the same case the version in
+    use takes everything out of Google Drive.) The same goes for a marker that the other device had changed just before the
+    clearing, if a sync has brought it here in between and he changes it himself before he signs in.
+  * One way to lose an entry is left, and the clock of the device has to go backwards for it: he enters something while the clock is
+    ahead (or presses "Clear everything" for all devices then); he clears that device for itself, or signs in there for the first
+    time; a crash within seconds; the second copy does not answer at the next opening; and what he enters then, with the clock
+    right again, passes for older than the clearing. (With a clock that is ahead only at the clearing itself nothing is lost.) In
+    3,130 made-up stories full of crashes, with a silent second copy and a clock that jumps by minutes, hours or 40 days, it came up
+    14 times; in the same stories with a clock that is right, or jumps only forwards, never.
+
+  And these were so before:
+  * **With two Google accounts an entry can go that he did not clear there.** He presses "Clear everything" in the one account and
+    goes over to the other one with that device. What is in Google Drive there stays, since 31.14. But what is not there at that
+    moment counts as deleted there from then on. If the other device signs in there later and brings such an entry, out of the
+    same backup file for one, and had it from before that clearing, the entry is gone. Imported once more it stays.
+  * **A time gap at "Died" or "Ends"** of a sample marker, or of a marker that he made on the first day of the app (18 and 19 Oct 2026,
+    before there were facts), works nothing out, and is gone at the next opening without a word. (Those facts have an id that ends
+    in `:end`, which the app takes for "the until date": `slotParts` in js/store.js.) All markers made since then are all right.
+  * What he has just entered on the other device, and what has not reached this one yet, is not deleted by "Clear everything"
+    here: this device does not know of it. It is there afterwards, on both.
+  * A crash seconds after going over to another Google account can bring the sign-in of the account before back. The next sync
+    then goes there. (The app does not write down whose sign-in it is.)
+  * If he deletes the whole folder in Google Drive by hand, a second device brings back what it has: what he had deleted on it
+    and not yet synced comes back too. And a device that has not synced for more than half a year brings back what he has deleted
+    on the other one since.
+  * On a first device the untouched sample data goes to Google Drive at the first sign-in, and a sample marker that he has changed
+    counts as his. "Clear everything" first avoids it.
+  * An old backup file that he imports on a new device counts as changed now (26.5), as everywhere: it then also replaces what is
+    newer in Google Drive.
+  * A change to a fact type alone does not start a sync by itself: it goes along with the next one. (`Sync.init` listens for
+    markers, ties, categories, sources and images, but not for fact types.)
+  * C4 is still open: a data file in Google Drive that cannot be read is replaced by the ordinary sync.

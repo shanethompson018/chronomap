@@ -81,10 +81,11 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   | empty or cannot be read | neither | nothing: `stopped`, and js/rescue.js takes the place of the app |
   | nothing, no note, nothing aside | nothing | the first start: the sample data, saved only when the spare store has answered |
 
-  Sample data that nobody has touched is not his, nor is an app that he has started empty on the page of js/rescue.js:
-  `sampleUntouched` stands for both. Neither is ever a reason to pass over something that cannot be read. When the copy holds
-  only that, and a crash has brought back an older text of his in the usual place, `withSpare` takes his, with the notice
-  'older'. A first start at which the spare store is silent may be none: it sets `driveCareful`.
+  Sample data that nobody has touched is not his, nor is an app that he has started empty on the page of js/rescue.js, or one that
+  he has cleared for itself (31.14): `sampleUntouched` stands for all three. None of them is ever a reason to pass over something
+  that cannot be read. When the copy holds only that, and a crash has brought back an older text of his in the usual place,
+  `withSpare` takes his, with the notice 'older' (but what he has cleared stays cleared: `freshSince`). A first start at which the
+  spare store is silent may be none: it sets `driveCareful`.
 - **What lies aside** is in the spare store beside the copy: `aside:<time>` (small: when, why, how large, `told`, `last`) and
   `text:<time>` (`{ usual, spare }`). A start reads only the small ones (`Store.asides()`). While there is one, no picture is
   deleted for having no record. `told: false` brings the notice 'older' back at every start until he presses OK. `begun`: the
@@ -128,7 +129,7 @@ the code disagree, the code is right, and the note should be corrected. Read onl
     one that he has ever changed counts for more. They cannot be deleted here (`comesBack`; js/data.js says so): with a record
     of it, "Parent of" would go from his own data too, with all its ties, and without one it would be back at the next start.
     `tombstone` leaves no record of them either (`forNow`), for "Clear everything" and an import that replaces. (Outside the
-    empty app that still takes them out of his data in Drive: C10.) A record with a real time is his own version already, out
+    empty app see "What a first sync lets in", 31.14, below.) A record with a real time is his own version already, out
     of Drive perhaps: that is changed and deleted as always. What this cannot tell apart: a role that he takes out of a type of
     the app here is gone from his own data too, if he had never changed that type.
   - Six tie types have two ids (31.12). `emptyDoc` takes the one that his own data has, or a fact type of the app that he
@@ -160,6 +161,44 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   device. The settings have no time. They come from the usual place if it holds a change that the copy does not know
   (`ages`), with the saved Network views of both; otherwise from the copy. So a view saved alone, in a session in which
   the spare store did not answer after a crash, can be lost.
+- **One of the two may be from before a new beginning** (31.14): he has cleared this device for itself, or it had its first
+  sync with a folder in Drive, which sorts out what of it counts. The setting `freshSince` is later than everything that was
+  here then (`anew`): one more than the latest time in the data (`beyond`; at a first sync in what the device held before what comes
+  in is put in place). It is not what the clock says, or, if that is ahead just then, what he enters next with the right time would
+  pass for older. Of the copy with the smaller one only what came after that counts; without this rule a crash seconds after
+  "Clear everything" brought all of it back, or took the app's types out of Drive at the next sign-in.
+  If the device begins anew while the spare store does not answer, nobody knows what the copy holds. Each such time is written down in
+  the setting `freshBlind`: a number of its own, the `freshSince` before that (0 after a start that found nothing), and when he
+  has cleared it, what he saw then (`saw`; empty, if nothing of his was there; about 90 KB for 3,000 entries): each entry of his with
+  `ANY`, because he has cleared it in whatever version; each deletion with its time, and so is what was there as it came with the app
+  (a later version of that is something of his that he has not seen). Of a copy that does not know the number everything counts that is
+  later than what the list says. **After such a clearing the copy can only add**: it comes in like what a new device brings (`newcomer`), without
+  its deletions. A deletion in the session that the crash took must not take anything out of what has come from Drive since, nor
+  must what it had changed along with it (a marker whose facts had become Notes, "Born" without its tie type). (An entry that comes
+  in this way is without a category or fact type of his own that he saw and cleared.) With an empty list the copy counts as always, but
+  for a "Clear everything" on all devices in it (`undone`): he has cleared only this device since, and has been told that what is in Drive
+  stays. (What he has deleted one by one in that session counts, with all that it changed: the one without the other would leave his facts
+  as Notes beside the type that is there again.)
+  **A copy that has the number was written later**, and then the usual rules hold: a text from that time can come back
+  long afterwards, by a crash or because the data no longer fits in the usual place. So the numbers stay for good, and what comes of the
+  two copies gets the numbers of both and the later `freshSince` (`withSpare`, around `joinTwo`): without the number a copy passes for
+  older than a clearing that it came after, and with the number alone the older text would have the later time. Each number then
+  gets a time later than everything in both: should the older copy be there once more (the spare store has refused what came of the
+  two, and there was no room for the note), nothing of it counts. The lists go at
+  the next start at which the spare store answers (`load`), because then he has seen what it held. **Never tell by one time
+  what he has seen, or which of the two copies is the later one**: what he has not seen can be older than the last thing on the
+  screen, and a clock can be wrong. `settle` takes `freshBlind` along even when the app did not come up with the data; what makes no
+  sense in it is passed over (`blinds`). Not in an app that he has started empty (31.13).
+  **A join can leave out the latest thing of all**: the deletion of a type of the app, when only the other text has synced. The older
+  text holds it still, and the time in what comes of the two does not tell. So every join writes down a time later than everything in
+  both (`freshJoin`), and the next new beginning is later than that too (`anew`).
+- **Two documents of this device are joined by `together`**, never by `mergeDocs` alone: at a start (`joinTwo`), and when data
+  that lay aside is read again (`joinedWith`: `takeIn`, `staysHere`). If only one of the two has synced, or each with another
+  folder, the other one goes through `newcomer` first, like a device at its first sync. **Join before the settings are
+  changed**: they say which of the two has synced. What comes of the two has synced if one of them has (`driveJoined`): the text
+  that a crash brings back can be from before the first sign-in. (Not after a clearing for this device alone.) If they name
+  different folders, it is that of the one which `together` takes whole, its first: a "Clear everything" in the one Google
+  account would empty the other one otherwise.
 - `Store.room()` tells how full it is and where the last save went (`kept`: 'here', 'spare', 'window' = nowhere but in
   memory); `Store.settled()` waits for a save on its way to the spare store; the document event `chrono-room` follows
   every save. **A message that something was saved goes through `Room.say`, never straight to `UI.toast`.**
@@ -216,12 +255,13 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   Every document that is read gets the built-in ones (`Facts.ensureSeeds`), a file too; they used to replace the ones he
   had changed, bring back the ones he had deleted, and win the next sync. Now the file is read with his own types beside
   it (`held`), and of what it does not hold only a type comes in that a fact in the file needs and he has not; or all of
-  them, if he has none of the app's own left (`none`: "Clear everything" leaves no fact type at all, see C10). A file
+  them, if he has none of the app's own left (`none`: "Clear everything" in a version before 31.14 left no fact type at all). A file
   from before there were facts (`old`) is read without his fact types, or `migrateV2` would not find "Had child" by the
   file's tie type. The deletion records of the file count only for what is not here: a built-in type has the stamp 0, so
   any such record would win at the next sync and turn his facts into Notes. "Replace" is unchanged.
 - The types that come with the app and their deletion (31.12). `normalize` forgets a tombstone after 180 days, but never that
-  of a built-in type (`Facts.BUILT_IN`), or `ensureSeeds` would add the type again. Six of the tie types can have two ids
+  of a category or type of the app or of the sample data (`ofTheApp`), or `ensureSeeds` would add the type again, and a further
+  device would bring the category along at its first sync. Six of the tie types can have two ids
   (`Facts.otherTie`): `tombstone('linkTypes', id)` writes one for each, unless the other one is still in the list.
 - **`Store.linkTypes()` is the list he sees; `S.linkTypes` can hold more**: a second row of a tie type that came with the app
   (`Facts.spareTies`, see js/facts.js). `linkType(id)` finds that one too. When he deletes the one he sees, the tombstone says
@@ -229,6 +269,37 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   of now). Of two equally late records `mergeDocs` in js/sync.js takes the marked one, so that both devices take the same.
   "Merge" brings in nothing of a second row that was unseen in the file (`unseen`); "Replace" takes it along and writes
   `both` again, so that it stays unseen.
+- **"Clear everything" and "Load sample data" (31.14)** both go through `startAnew(doc)`. `clearsAll()` says where that counts:
+  - Everywhere, when this device syncs (`driveSync`, and it has synced with a folder). What is his leaves deletion records (`all`).
+    What comes with the app is there as at the very first start (`typesAtFirst`), later than whatever became of it on any
+    device. **Never a deletion record for one of those**: it has the same id on every device, and all of his facts of that type
+    would become Notes. A tie type with two ids (31.12) keeps the one that he is shown; if the data knows both, both get such a time.
+  - Otherwise on this device only. It is as at its very first start: no deletion records at all, `sampleUntouched`, so that the
+    next sign-in takes what is in Drive; `driveJoined` null; and `freshSince` for a crash (above).
+  - `resetToSample` answers false while the device syncs, and in an app that he has started empty; the button is not shown then
+    (js/data.js), but the page can still show it when he signs in. `clearAll` in an app that he has started empty is as in 31.13.
+  - The questions are in `backupSection` (js/data.js): `where()` has a sentence for each of the four cases.
+- **`driveJoined`** (31.14, this device only): the folder in Drive that this device has synced with last; null when it has
+  never synced, or has been cleared for itself since. It is saved together with what came from there. (`joinedIn(settings)`: a
+  device from before 31.14 tells by `driveDataFileId` and `driveFolderId`.)
+- **What a first sync lets in: `newcomer(doc, there, other)`** (31.14). Categories, types and sample markers have the same ids on
+  every device, so what became of them here before the first sync must not count against what he has made of them there. The
+  comment at the function lists the rules; what they rest on:
+  - `asItCame(coll, r)`: is this as the app or the sample data made it, so that he has not entered it? It compares the text
+    (`atFirst`, `bare`), not only the time: an import gives new times, and so does "Clear everything" on a device that syncs.
+  - `follow(rec)`, not `touch`, for whatever changes only along with a deletion (the markers of a category, a role with that tie
+    type). On a device that has not synced yet something that is as it came gets no time for that, or it would pass for
+    something he has entered, and the sample markers would come into his data.
+  - A sample marker or book goes along if an entry of his names it: the father of one of his must not be missing. Of something of
+    the sample data that he has changed, everything counts for that (its book, too), but not the facts that are as they came:
+    they name half of the sample data (`hisTexts`).
+  - A tie type with two ids that he has deleted there can still have its second row in the data, not shown, and whatever uses such a row
+    brings it back on the screen. So everything here goes by the id that he has deleted (`tie`): the later one counts, the deletion or
+    a new name given here. If it stays deleted, `cleanReferences` takes it out of the roles that name it.
+  - The deletion records that "Clear everything" leaves are marked `all`. In another Google account than the one it was pressed in
+    (`other`) they do not count against what is there. (Of something that is not there they go along, and count from then on: left
+    out, a crash seconds later could bring back what he had cleared.) What he has deleted one by one counts there too: he may have
+    been in the wrong account by mistake.
 - Places along a journey: `fact.stops` (absent when empty), each `{ id, kind: 'stop'|'pass', at: { kind:
   'marker', markerId } | { kind: 'point', lat, lng }, label }`; a stop also has the six date boxes of a fact and
   the four `calc…` ends, **under the same names**, so every function that works on a fact's dates works on a
@@ -815,6 +886,14 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   ones, nearly all with limits that contradict each other) it goes back and forth between two answers for ever.
 - `run` compares, and only if something is different normalises the joined document and compares again: a copy from Drive
   that names a marker which was deleted here is, without that, what is here already.
+- **The first sync with a folder that holds data already** (31.14): what is here goes through `Store.newcomer` before it is
+  joined (js/store.js), and `driveJoined` and `Store.anew()` are saved together with the result (`known`, in `replaceSyncDoc`):
+  a crash in between must not leave a device that has his data and passes for a new one, or the other way round. On a device
+  that uploads the first file, `driveJoined` is only set when the upload has come through. `other`: the folder that it has
+  synced with before is not in this account.
+- `signs` counts the sign-ins and sign-outs. A run from before one of them (`left()`) does not join, does not switch the sync on
+  again, and does not write down whose account it was (`whoAmI`): he may have signed out to clear this device for itself.
+  `syncPhotos(photosId, sent)` deletes no image in Drive that the data file there still names, for the same reason.
 - A sync that changes the marker open in the editor: see "Following the saved marker" under js/editor.js. While
   `replaceSyncDoc` runs, `Store.isApplyingSync()` is true, also for the solver's own events inside it.
 - To test sync without Google: mock `window.fetch` for `googleapis.com` with one file held in a variable, put
