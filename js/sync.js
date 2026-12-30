@@ -16,6 +16,7 @@ window.Sync = (() => {
   let tokenClient = null, token = null, expiresAt = 0;
   let running = false, dirty = false, timer = null;
   let runStarted = 0, runNo = 0;          // when the current run began, and which run it is
+  let signs = 0;                          // how often he has signed in or out: a run from before that does not go on (31.14)
   const RESUME_AFTER = 5 * 60 * 1000;     // back on screen: sync only if the last one was longer ago than this
   // One text for the shared part of a document, to tell "nothing changed" reliably. Only what somebody entered counts:
   // not the order of the keys, nor empty boxes, nor what the app works out (31.5, 31.10), so the Drive file is not
@@ -97,7 +98,7 @@ window.Sync = (() => {
     });
   }
   async function signIn() {
-    dropToken(); // Sign in / Switch account always asks Google afresh
+    signs++; dropToken(); // Sign in / Switch account always asks Google afresh
     await getToken('choose');
     // the account remembered from before is forgotten: the one just chosen is read from Google at the start of
     // the sync below. (It used to be kept, so the next renewal went straight back to the old account.)
@@ -107,7 +108,7 @@ window.Sync = (() => {
   }
   function signOut() {
     if (token && gisReady()) { try { google.accounts.oauth2.revoke(token, () => {}); } catch (e) { /* ignore */ } }
-    dropToken();
+    signs++; dropToken();
     Store.setSetting('driveSync', false);
     idleStatus();
   }
@@ -152,16 +153,19 @@ window.Sync = (() => {
     const s = Store.settings();
     const folders = oldestFirst(await listAll(`name='${cfg().driveFolderName.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`, 'id,name,createdTime'));
     let folderId = folders.length ? folders[0].id : await createFolder(cfg().driveFolderName);
-    if (folderId !== s.driveFolderId) { Store.setSetting('drivePhotosFolderId', null); Store.setSetting('driveDataFileId', null); }
+    if (folderId !== s.driveFolderId) Store.setSettings({ driveJoined: Store.joined(), drivePhotosFolderId: null, driveDataFileId: null });
     const photos = oldestFirst(await listAll(`name='photos' and mimeType='application/vnd.google-apps.folder' and trashed=false and '${folderId}' in parents`, 'id,name,createdTime'));
     const photosId = photos.length ? photos[0].id : await createFolder('photos', folderId);
+    const joined = Store.joined(); // (asked only now: he may have cleared this device for itself in between)
     Store.setSetting('driveFolderId', folderId); Store.setSetting('drivePhotosFolderId', photosId);
-    return { folderId, photosId, extraFolders: folders.length - 1 };
+    return { folderId, photosId, extraFolders: folders.length - 1, other: !!joined && !folders.some(f => f.id === joined) }; // (`other`: the folder it has synced with is not in this account, 31.14)
   }
   // Who is signed in (asked once per token; shown in the Library so two devices can be compared).
   async function whoAmI() {
+    const mine = signs;
     try {
       const j = await (await api('about?fields=user(emailAddress,displayName)')).json();
+      if (signs !== mine) return; // (he has gone over to another account since: this answer is about the one before)
       const email = (j.user && j.user.emailAddress) || '';
       const was = Store.settings().driveUser;
       if (email && email !== was) {
@@ -209,7 +213,7 @@ window.Sync = (() => {
       if (!t || !t.coll || !t.id) return;
       const k = t.coll + ':' + t.id;
       const u = tomb.get(k);
-      if (!u || u.at < t.at || (u.at === t.at && (t.back || t.both) && !(u.back || u.both))) tomb.set(k, t); // (of two equally late the marked one: both devices take the same)
+      if (!u || u.at < t.at || (u.at === t.at && (t.back || t.both || t.all) && !(u.back || u.both || u.all))) tomb.set(k, t); // (of two equally late the marked one: both devices take the same)
     });
     // A removed fact, or a removed place along a journey, has a record of its own (coll 'facts', 26.2). It is
     // taken out of whichever copy of its marker wins, so an older copy that wins for another reason cannot bring
@@ -276,12 +280,13 @@ window.Sync = (() => {
     running = true; runStarted = Date.now(); lastError = null;
     const t0 = Date.now();
     let report = null; // what this run found, saved with the other settings at the end (one write, not several)
+    const mine = signs, left = () => signs !== mine; // (he has signed out meanwhile: what he does on this device from then on counts only here, 31.14. Or he has gone over to another account)
     setStatus('syncing', 'Syncing…');
     try {
       if (!navigator.onLine) throw new Error('offline');
       await getToken(interactive ? 'renew' : false);
       if (freshToken || !Store.settings().driveUser) await whoAmI(); // every new sign-in, not only the first ever
-      const { folderId, photosId, extraFolders } = await ensureFolders();
+      const { folderId, photosId, extraFolders, other } = await ensureFolders();
 
       // 1. the data file. Every copy the app can see (two devices may each have created one on their first
       //    sync) is merged in; the oldest copy is kept as the shared file and the others are moved to the bin.
@@ -299,10 +304,11 @@ window.Sync = (() => {
         const doc = parse(await (await download(extra.id)).text());
         if (doc) remote = remote ? mergeDocs(remote, doc) : doc;
       }
-      const local = Store.exportSyncDoc();
+      if (left()) throw new Error(NEEDS_TAP);
+      const local = Store.exportSyncDoc(), joined = Store.joined() === folderId, since = Store.settings().freshSince;
       let merged;
       if (remote && Store.settings().sampleUntouched) merged = remote;           // fresh device: take what is in Drive, do not mix in the sample
-      else if (remote) merged = mergeDocs(local, remote);
+      else if (remote) merged = mergeDocs(joined ? local : Store.newcomer(local, remote, other), remote); // (its first sync with this folder: 31.14)
       else merged = local;
       // Only when the merge really changes this device's data is it put in place (that saves everything and
       // redraws every view). A sync that finds nothing new leaves the screen and the storage alone.
@@ -311,8 +317,8 @@ window.Sync = (() => {
       // (The copy from Drive can still name a marker that was deleted here: without that it may be what is here already.)
       if (changedHere) { try { merged = Store.normalizeDoc(merged); } catch (e) { logUnread(e); throw held(); } changedHere = sharedKey(merged) !== localKey; }
       if (changedHere && !Store.sound(merged)) throw held(); // (an entry that makes no sense would come in here, and the next start would refuse it: 31.13)
-      if (changedHere) Store.replaceSyncDoc(merged);
-      Store.setSetting('sampleUntouched', false);
+      const known = Object.assign({ sampleUntouched: false }, remote ? { driveJoined: folderId } : {}, remote && !joined ? Store.anew() : {}); // (in one save with what came from there)
+      if (changedHere) Store.replaceSyncDoc(merged, known); else Store.setSettings(known);
       const finalDoc = changedHere ? Store.exportSyncDoc() : local;
       const finalKey = changedHere ? sharedKey(finalDoc) : localKey;
       const text = docText(finalDoc);
@@ -323,7 +329,7 @@ window.Sync = (() => {
       } else if (text !== remoteText && !(copies.length === 1 && remote && sharedKey(remote) === finalKey)) { // same content in another key order is not a change
         await uploadUpdate(dataId, new Blob([text], { type: 'application/json' })); uploaded = true;
       }
-      Store.setSetting('driveDataFileId', dataId);
+      Store.setSettings(Object.assign({ driveDataFileId: dataId }, remote || Store.settings().freshSince !== since ? {} : { driveJoined: folderId })); // (not if he has cleared this device for itself since: 31.14)
       for (const extra of copies.slice(1)) { // only once the merged result is safely in the shared file
         try { await api(`files/${extra.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); } catch (e) { /* next time */ }
       }
@@ -332,11 +338,11 @@ window.Sync = (() => {
         remoteModified: copies.length ? copies[0].modifiedTime : null, copies: copies.length, extraFolders };
 
       // 2. photos
-      await syncPhotos(photosId);
+      await syncPhotos(photosId, finalDoc.photos);
       // 3. this device's problems log, so it can be read on another device
       await uploadLog(folderId);
 
-      Store.setSettings(Object.assign({ driveLastReport: report, driveLastSync: Date.now(), driveSync: true }, Store.settings().driveCareful ? { driveCareful: false } : {}));
+      Store.setSettings(Object.assign({ driveLastReport: report, driveLastSync: Date.now() }, left() ? {} : { driveSync: true }, Store.settings().driveCareful ? { driveCareful: false } : {}));
       idleStatus();
       Log.add('sync', `${reason || 'sync'}: done in ${((Date.now() - t0) / 1000).toFixed(1)} s` + (changedHere ? ', new data arrived' : '') + (uploaded ? ', wrote the Drive file' : ', nothing to write'));
       return true;
@@ -359,7 +365,9 @@ window.Sync = (() => {
       }
     }
   }
-  async function syncPhotos(photosId) {
+  // `sent`: the image records in the data that is in Drive now. None of these images is deleted there, even if he has cleared this device
+  // for itself in the meantime (31.14).
+  async function syncPhotos(photosId, sent) {
     if (!Photos.isReady()) return;
     const remoteFiles = await listAll(`'${photosId}' in parents and trashed=false`, 'id,name,size');
     const remoteByPid = new Map(remoteFiles.map(f => [f.name.replace(/\.[^.]+$/, ''), f]));
@@ -376,7 +384,7 @@ window.Sync = (() => {
         await Photos.putBlob(p.id, blob); changed = true;
       }
     }
-    const ids = new Set(photos.map(p => p.id));
+    const ids = new Set(photos.concat(sent).map(p => p.id));
     // (Not while something lies aside here that could not be read, or may do so because the spare store does not answer: its images
     // stay in Drive then, as they do on this device. 31.13)
     if (!Store.asides().length && !Store.room().shut) for (const [pid, f] of remoteByPid) if (!ids.has(pid)) await api(`files/${f.id}`, { method: 'DELETE' });

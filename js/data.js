@@ -509,6 +509,25 @@ window.DataTab = (() => {
       };
       reader.readAsText(f);
     });
+    // "Clear everything" and "Load sample data": what is gone then, and where (31.14).
+    const everywhere = () => Store.clearsAll() && !(Store.settings().startedEmpty > 0);
+    const where = () => {
+      const s = Store.settings(), drive = 'Google Drive' + (s.driveUser ? ` (${s.driveUser})` : '');
+      return s.startedEmpty > 0 ? 'This counts only for what you have entered since you started with an empty app' + (Store.clearsAll() ? `, here, in ${drive} and on your other devices` : '') + '. Your own data, which is not on the screen now, is not touched.'
+        : everywhere() ? `This device syncs, so this counts everywhere: on this device, in ${drive} and, at their next sync, on your other devices. To clear only this device, press Cancel and sign out first (Library → Sync → Sign out).`
+        : Store.joined() ? `This counts only on this device, because it is signed out. What is in ${drive} and on your other devices stays as it is, and comes back here when you sign in. What you entered here since the last sync is not there: that is gone for good.`
+        : 'This counts only on this device. What you entered here has not been synced, so it is not in Google Drive: that is gone for good.';
+    };
+    const clear = () => {
+      if (!confirm('Clear everything?\n\nThis deletes all markers with their facts, time gaps, sources and images, and the categories, fact types and tie types you made yourself. Those that come with the app are there again as at the very first start, also the ones you have changed or deleted.'
+        + (Store.asides().length ? ' The data that could not be read (below, on this page) stays.' : '') + '\n\n' + where() + lostToo())) return;
+      if (confirm((everywhere() ? 'Really delete everything, in Google Drive and on your other devices too?' : Store.settings().startedEmpty > 0 ? 'Really delete it?' : 'Really delete everything on this device?') + ' Export first if unsure.')) Store.clearAll();
+    };
+    const sample = () => {
+      if (!Store.clearsAll() && !confirm('Load the sample data?\n\nIt takes the place of everything on this device (export first if you want to keep it).\n\n' + where() + lostToo())) return;
+      if (!Store.resetToSample()) { render(); UI.toast('Not while this device syncs: sign out first (Library → Sync → Sign out).', 'error'); }
+    };
+    const noSample = Store.clearsAll(); // (the sample data never takes the place of what is in Google Drive)
     const withPhotos = h('input', { type: 'checkbox', checked: true });
     const exportBtn = h('button', { class: 'primary', onclick: async () => { exportBtn.disabled = true; await exportFile(withPhotos.checked); exportBtn.disabled = false; } }, '⬇ Export JSON');
     roomShown = roomNow();
@@ -525,9 +544,9 @@ window.DataTab = (() => {
         exportBtn, h('label', { style: { display: 'flex', gap: '4px', alignItems: 'center' } }, withPhotos, ' include photos'),
         h('button', { onclick: () => file.click() }, '⬆ Import JSON'), mode, file,
         h('span', { class: 'spacer' }),
-        Store.settings().startedEmpty > 0 ? null : h('button', { onclick: () => { if (confirm('Load the sample dataset? This replaces your current data (export first if you want to keep it).' + lostToo())) Store.resetToSample(); } }, 'Load sample data'),
-        h('button', { class: 'danger', onclick: () => { if (confirm('Delete ALL markers, ties, categories and link types?' + lostToo()) && confirm('Really delete everything? Export first if unsure.')) Store.clearAll(); } }, 'Clear everything')),
-      h('p', { class: 'hint' }, Store.settings().startedEmpty > 0 ? 'As long as your own data is not on the screen, what you import keeps the dates that it has in the file. What is newer in Google Drive, or in the data below, then counts when that comes back.' : 'An import counts as a change made now. With sync on, everything the file holds also replaces the same items on your other devices at the next sync, even where they were changed after the file was made.' + (Store.asides().length ? ' The same goes for the data below, when you read that again.' : '')),
+        noSample || Store.settings().startedEmpty > 0 ? null : h('button', { onclick: sample }, 'Load sample data'),
+        h('button', { class: 'danger', onclick: clear }, 'Clear everything')),
+      h('p', { class: 'hint' }, Store.settings().startedEmpty > 0 ? 'As long as your own data is not on the screen, what you import keeps the dates that it has in the file. What is newer in Google Drive, or in the data below, then counts when that comes back.' : 'An import counts as a change made now. With sync on, everything the file holds also replaces the same items on your other devices at the next sync, even where they were changed after the file was made.' + (Store.asides().length ? ' The same goes for the data below, when you read that again.' : '') + (noSample ? ' The sample data can be loaded only while this device does not sync (sign out under Library → Sync).' : '')),
       Store.asides().length ? asideSection() : null,
       Room.matters() ? h('div', {}, h('h2', { style: { marginTop: '22px' } }, 'Room for your data'), Room.info()) : null);
   }
