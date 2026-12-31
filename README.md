@@ -54,7 +54,7 @@ open copies of the app show a "Reload" notice.
   corrected version of the app reads the data as before), save the data and your images as a file, or go on with what is
   in Google Drive, with a backup file, or with an empty app. What could not be read stays on the device, and you find it
   under Library → Backup: there the app can try to read it again later, and joins it with your data. If the app cannot
-  read the file in Google Drive either, it leaves that as it is and does not sync; Library → Sync then says what you can do.
+  read the file in Google Drive either, see "If the app cannot read the file in Google Drive" below.
   The same page comes when the app can read the data but does not open with it. If the second copy is not the same then,
   you can go on with that one, too.
 * **In an empty app that you have started from that page**, a line above the tabs says that your own data is not on the
@@ -69,7 +69,9 @@ open copies of the app show a "Reload" notice.
   * if this device syncs, it counts everywhere: on this device, in Google Drive and, at their next sync, on your other
     devices;
   * if it is signed out, or has never synced, it counts only on this device. When you sign in, everything that is in Google
-    Drive comes back. Only what you entered on this device since its last sync is gone for good.
+    Drive comes back. Only what you entered on this device since its last sync is gone for good;
+  * if the app could not read the file in Google Drive at its last try, do not count on anything coming back from there. What is
+    on this device may be the only good copy of your data then: do not clear it.
 * **Load sample data** (Library → Backup) puts the sample dataset in place of everything on this device, and only there.
   While a device syncs, the button is not shown: sign out first (Library → Sync → Sign out). When you sign in again, the
   sample data gives way to your own.
@@ -99,6 +101,35 @@ in your Drive with `chronomap-data.json` and a `photos` folder. From then on:
 * Google's sign-in lasts about an hour at a time. When it lapses the button says "Sign in"; one click
   (and sometimes a short Google popup that closes itself) renews it. Allow popups for the site if the
   browser blocks that window.
+
+**If the app cannot read the file in Google Drive,** it never writes over it. Nothing is synced then, and nothing is changed,
+neither in Google Drive nor on the device: a line above the tabs says so, and OK puts it away. What you enter stays on the
+device. The app tries again at every sync, and goes on by itself as soon as it can read the file. Library → Sync says what is
+the matter and what you can do:
+
+* **A newer version of the app has written the file.** The file is good. Open the app again, so that it updates on this device
+  too.
+* **The file is damaged.** On a device that shows your data and has synced with this Google Drive before, there is a button
+  *Start a new file in Google Drive…*. It says how many markers this device holds and from when the last change is, and asks.
+  Then the data of this device goes into a new file, and the damaged one goes to the bin of Google Drive, where it stays for
+  30 days. The same goes for images there that this device does not know. What only your other device has, images too, is added
+  at its next sync. On a device that does not show your data, a new one for instance, there is no such button: do it on your
+  other one. (If there is a second data file in Google Drive that the app can read, every device has the button *Go on without
+  this file…* instead. It says what that second file holds.)
+* **The file is not cut off, but something in it makes no sense to the app.** Open the app again first, so that it updates. If
+  that does not help, use the button.
+
+Do not clear a device as long as the app cannot read the file: what is on it may be the only good copy of your data. And if
+something of yours is no longer on any of your devices, do not press that button yet: Google Drive usually still has the older
+versions of the file, for about 30 days. On a computer, open the Chrono Map folder in Google Drive, select
+`chronomap-data.json`, and choose More (⋮) → File information → Manage versions. Download the newest version first and keep it:
+somebody may still be able to repair it. Then download the one before it, and put that one back in the same place with *Upload
+new version*. The file has to be called `chronomap-data.json` there, as before. Then press *Sync now* in Library → Sync. (Images
+that this older version does not know, and the device neither, go to the bin of Google Drive then.)
+
+Images that are no longer in your data go to the bin of Google Drive, too, and are not deleted at once. For 30 days you can still
+get one back: restore it there, download it and add it to the app again. (The next sync moves the restored one to the bin once
+more.)
 
 Signing out (Data tab) only stops syncing on that device; nothing is deleted. Removing the Chrono Map
 folder from Drive removes the shared copy; each device keeps its own.

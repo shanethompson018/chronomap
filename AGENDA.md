@@ -19,8 +19,9 @@ cross items off as they land. We go through it one item at a time.
   new version. **31.13 (data that could not be read at the start was replaced by the sample data) built 26 Dec 2026**
   (version 18:04); not checked on the Boox. **31.14 ("Clear everything" and "Load sample data" could take his types out of
   Google Drive) built 29 Dec 2026** (version 19:18); not checked on the Boox. Both devices must have opened the new version
-  for it to hold. The rest of the report waits for him, C4 first; its own order is at the top of the report, and questions D1
-  to D7 need his answers.
+  for it to hold. **31.15 (a data file in Google Drive that could not be read was written over) built 31 Dec 2026** (version
+  2026-12-31 13:52); not checked on the Boox. Both devices must have opened the new version for it to hold. The rest of the report
+  waits for him; its own order is at the top of the report, and questions D1 to D7 need his answers.
 - **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
   error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
   the task switcher, or the Boox). 11.6 (a sharper log) and 11.7 (Back stays inside the app) are built
@@ -2968,7 +2969,7 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
     on the device are deleted then.
   * For C4: the ordinary sync still replaces a file in Drive that cannot be read. Once it no longer does, he needs a button
     for a file that is damaged for good; until now the way out is to delete `chronomap-data.json` in the Drive folder by hand.
-    And images that no marker shows are deleted in Drive at once, not moved to the bin.
+    And images that no marker shows are deleted in Drive at once, not moved to the bin. (All three repaired with 31.15.)
 
   Small, and only in the empty app, which is new:
   * A marker that he puts, in the empty app, into a category that he has deleted in his own data has no category when that
@@ -3126,4 +3127,100 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
     newer in Google Drive.
   * A change to a fact type alone does not start a sync by itself: it goes along with the next one. (`Sync.init` listens for
     markers, ties, categories, sources and images, but not for fact types.)
-  * C4 is still open: a data file in Google Drive that cannot be read is replaced by the ordinary sync.
+  * C4 is still open: a data file in Google Drive that cannot be read is replaced by the ordinary sync. (Repaired with 31.15.)
+
+- [x] **31.15 A data file in Google Drive that cannot be read is never written over.** (C4 in the report.)
+  **What is wrong.** Tried on 30 Dec 2026 in the version of 19:18, with made-up records and a pretend Google Drive. If the
+  data file in Google Drive is damaged, the app takes it for no file.
+  * **A new device,** at its first sign-in: the sample data goes over the file, both images in Google Drive are deleted for good,
+    and the app says "Synced just now".
+  * **A device that has synced** puts its own data over the file, also when that is older, by itself two seconds after it opens.
+    An image that only the other device knows is deleted for good.
+  * The same when the file is empty, or when only one entry in it makes no sense to the app.
+  * Of two data files, a second one that cannot be read goes to the bin of Google Drive without a word.
+  * A file that says it is from a later version of the app is read as if this version knew all that is in it.
+
+  **31.15 as planned** ("Yes, build it", 30 Dec 2026):
+  * **A file that is there but cannot be read is never written over.** The sync stops, and nothing is changed there or on the device.
+    It tries again at every sync, and goes on by itself as soon as the file can be read.
+  * **The app says so:** a line above the tabs (nothing is lost, but nothing is synced), with a button to Library → Sync and an OK
+    that puts it away.
+  * **A good file from a newer version of the app** is told apart from a damaged one. Then the way out is to open the app again, so
+    that it updates itself. There is no other button for it.
+  * **A way out for a file that is damaged for good:** the button "Start a new file in Google Drive…" in Library → Sync. It asks
+    first, and says how many markers this device holds and when the last change was. The data of this device goes into a new file,
+    and the damaged one to the bin of Google Drive, where it stays for 30 days. What only the other device has comes in at its next
+    sync. If the file is not cut off but makes no sense to this version, he is told to try an update first.
+  * The button is only on a device that shows his own data and has synced with that Google Drive before. On another one the app
+    says to do it on the device that has his data.
+  * **Images that are removed in Google Drive go to its bin,** as extra data files do, instead of being deleted at once.
+
+  **31.15 as built** (30 and 31 Dec 2026). As planned. What had to be decided on the way:
+  * **Two data files, and one of them cannot be read:** the sync stops here too, and does not go on with the other one by itself.
+    Nobody knows which of the two has the later changes. The button is called "Go on without this file…" then, and it is on every
+    device, a new one too: the good file is taken in as at any sync, and the question says how many markers it holds and from
+    when its last change is.
+  * **The button reads everything once more.** If the file can be read by then, it is taken in as ever, nothing goes to the bin,
+    and he is told so. If a sync is on its way, the button waits for it.
+  * **First the new file, then the bin.** If it breaks off in between, nothing is missing: the next sync says so again, and the
+    button is there again.
+  * **The line above the tabs** comes after "NOT SAVED" and after what the start has to say, but before the lines that he cannot
+    put away: he would never hear of it otherwise. OK puts it away until the app is opened again, or until something else is the
+    matter with the file.
+  * **While the file cannot be read, nothing may promise that his data comes back from there.** "Clear everything" and "Load sample
+    data" said so on a signed-out device. The app now remembers that the file could not be read, also after he has signed out or
+    opened the app again, until a sync comes through. These questions, and the one before signing out, say that what is on this
+    device may be the only good copy of his data.
+  * **If something of his is no longer on any of his devices,** Library → Sync says how to get an older version of the file back from
+    Google Drive, which keeps them for about 30 days (after Google's own help page; not tried with a real one). To delete the
+    file by hand is the last thing it says, and only for a device without the button that is the only one left with his data.
+    (On a new device beside his other one, that would put the sample data into his Google Drive.)
+  * **One sentence more than agreed** is in the question of the button: "The same goes for images there that this device does not
+    know." They go to the bin too, and come back at the next sync of a device that has them.
+  * **If something on this device could not be read either** (31.13), the question of the button says that his last changes may
+    be missing here, and that he should do it on the other device if that has them.
+  * **"From a newer version" goes by the number in the file.** So a later change of the app that an older version must not write
+    over has to raise that number (in the code notes).
+
+  **Tested** with made-up `T-` records in a real Chrome, on pages of their own, away from his data and from the live site:
+  * **An ordinary sync** on a device in each of eleven states (new, cleared, signed out, started empty, synced long ago and so on),
+    with twelve kinds of files that cannot be read, alone or beside a good one: 352 cases. Nothing was changed in Google
+    Drive or on the device, and the next sync after the repair of the file came out as without the damage.
+  * **The button,** after made-up changes on both devices: 427 times. And 452 times something went wrong in the middle
+    of it: no network, a crash, a sign-out, the other device pressing it too, the file mended or changed meanwhile.
+  * **Made-up stories** of two devices with damage in all three places, crashes and versions that cannot read something:
+    1,225. In none was a file in Google Drive that cannot be read written over, and nothing was lost.
+  * **The real page,** at PC size and at the size of the Boox with E-ink: every sentence and button in every case, the question word
+    for word, an expired sign-in, no network, and images: 274 checks.
+  * **The data files that the 50 earlier versions of the app write** can all be read (187 files). A false alarm would stop his sync.
+  * **Everything pressed at random** in the real page while the file breaks and is mended: 572 rounds. No such file ever went to the
+    bin without his OK.
+  * Each of the 50 protections in the change was taken out by itself: the tests noticed every one.
+  * **Everything that was checked for 31.5 to 31.14 once more:** 215 tests with more than 35,000 checks. Ten gave an alarm at first.
+    Eight of them were clean when repeated by themselves: five had been held back or disturbed by something else on the PC, one
+    expected that a file from a newer version is read (no longer so), one had been given the wrong older version to compare with,
+    and one typed before the page was ready. The other two do the same in the version in use (31.13).
+  * **An independent review** by one who knew only the change and this plan. It looked three times. The first look found
+    one serious gap: after signing out, "Clear everything" still promised that everything comes back from Google Drive, which it does
+    not as long as the file cannot be read. And five smaller ones: no way on beside a good file on a new device; the button in the
+    line opened the Library behind the marker editor on the tablet; every return to the app tried again and filled the log; deleting
+    the file by hand put the sample data into his Google Drive; closing Google's window at "Switch account" took the advice away.
+    The second look found that after an older version had been put back the app did not look for up to five minutes, and that the
+    next sentence of the advice led on to delete the file; the third, gaps in the wording of that advice. All of it was checked
+    against the code and put right. In 4,350 made-up stories of the reviewer's own nothing was lost.
+  Not checked on the Boox, with real Google sign-in, or with his own data.
+
+  **Taking it back:** by itself. All that the change stores is one setting on the device, and an older version takes no notice of
+  that. But as long as one of the two devices has the version before, that one still writes over a file that it cannot read. So
+  both need the new version.
+
+  **Noticed on the way, not repaired:**
+  * An image in Google Drive that is damaged stops the sync on every device that does not have it yet: the markers have arrived by
+    then, but it says "Sync failed" each time, and the images after it do not come. It was so before.
+  * If the data file in Google Drive gets another name or is deleted by hand, the app takes it for no file, as before: the next sync
+    starts a new one, on a new device with the sample data.
+  * If the other device writes the damaged file anew in the second between the last look and the bin, that content is in the bin.
+    The other device still has it, and adds it at its next sync.
+  * An image that is only in Google Drive, and whose record was only in the damaged file, goes to the bin with the button. If the
+    other device still has the record, it brings the image back; if that device is lost, he can get the image out of the bin for
+    30 days.

@@ -57,7 +57,8 @@ https://shanethompson018.github.io/chronomap/ (GitHub Pages, branch `main`, publ
   goes into a spare store (IndexedDB `chronomap-spare`), for after a crash, and data that no longer fits in localStorage
   is only there; so a message that something was saved goes through `Room.say`, never straight to `UI.toast`.
 - Data that cannot be read is never written over, and never taken for no data (31.13): it stays, or is put aside in the spare
-  store first. While `Store.stopped()` stands (js/rescue.js), nothing may be saved, deleted or sent.
+  store first. While `Store.stopped()` stands (js/rescue.js), nothing may be saved, deleted or sent. The same goes for the file in
+  Google Drive (31.15): a sync that cannot read it stops and changes nothing. What has to go in Drive goes to its bin, never for good.
 - In a sync the later `updatedAt` wins. Every change and deletion of a record gets its time from `touch` / `tombstone` in
   `js/store.js`, never from `Date.now()`.
 - What a device brings to its **first** sync with a folder in Drive goes through `Store.newcomer`, and two documents of one device are

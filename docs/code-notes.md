@@ -146,8 +146,15 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - **`careful()`**: something on this device could not be read, and no sync has come through since. The setting
   `driveCareful` (this device only) keeps that in mind. It is set by `settle`, at a start at which one of the two copies could
   not be read or something lies aside, and by `removeAside`. It survives the joining of the two copies after a crash, and only
-  the end of a complete sync lifts it. Without it a file in Drive that cannot be read either would be replaced by an older
-  state (js/sync.js).
+  the end of a complete sync lifts it. (Until 31.15 only this kept a sync from replacing a file in Drive that cannot be read
+  either. Now that is never replaced, and `careful` only adds a sentence to the question of the button for a new file there: his
+  last changes may be missing here.)
+- **`readShared`** reads the file in Drive: `readDoc`, but a text whose `version` is higher than `VERSION` is refused (`newer`),
+  even if it looks as if it could be read (31.15). What this version does not know would be missing when it writes the file
+  again. **So when an older version would lose something of his by writing the file (a new list, say), `VERSION` has to go up**;
+  then a device with that older version stops syncing until it has updated, and says so. What an older version carries along
+  untouched needs none. Data on the device itself and backup files are read whatever version they name. The file must stay JSON:
+  anything else counts as damaged.
 - A made-up document for a test needs `markers: []`; `{ version: 3 }` alone counts as unreadable.
 - **A spare store that does not answer at the start** (within 10 seconds when the note says '1', otherwise 3), or answers
   with an error twice, a second apart: the app starts from the usual place, and the spare store is `shut`
@@ -864,7 +871,8 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 
 - Google Identity Services token model, scope `drive.file`. Folder "Chrono Map": `chronomap-data.json`,
   `photos/`, and `chronomap-log-<deviceId>.json` per device.
-- `run()` lists every data file the app can see, merges all, keeps the oldest, trashes extras.
+- `run()` lists every data file the app can see, reads all of them before it changes anything, merges them, keeps the oldest and
+  moves the others to the bin. **If one of them cannot be read, the sync stops there** (31.15, below).
 - `getToken(mode)`: `false` | 'renew' | 'choose'. **An automatic sync never opens Google's window**; it sets
   the status to sign-in and waits for his tap.
 - 'renew' passes `login_hint: settings.driveUser`, so `driveUser` must always be the account really in use:
@@ -893,7 +901,7 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   synced with before is not in this account.
 - `signs` counts the sign-ins and sign-outs. A run from before one of them (`left()`) does not join, does not switch the sync on
   again, and does not write down whose account it was (`whoAmI`): he may have signed out to clear this device for itself.
-  `syncPhotos(photosId, sent)` deletes no image in Drive that the data file there still names, for the same reason.
+  `syncPhotos(photosId, sent)` removes no image in Drive that the data file there still names, for the same reason.
 - A sync that changes the marker open in the editor: see "Following the saved marker" under js/editor.js. While
   `replaceSyncDoc` runs, `Store.isApplyingSync()` is true, also for the solver's own events inside it.
 - To test sync without Google: mock `window.fetch` for `googleapis.com` with one file held in a variable, put
@@ -904,15 +912,40 @@ the code disagree, the code is right, and the note should be corrected. Read onl
 - `peek(mode)` (31.13) only looks at what is in Drive, for the page of js/rescue.js: it makes, changes and deletes nothing,
   neither there nor here. A sign-in given there is not kept unless it is his own account, or he goes on with what is there
   (`keepSignIn`): otherwise the next sync would send his data to the account he only looked at.
-- `run` does nothing while `Store.stopped()`. And as long as `Store.careful()`, a data file in Drive that cannot be read is
-  most likely the same data as what could not be read here, or newer: then nothing is written there at all, and the sync
-  ends with an error that says so (`held`). In every other case such a file is still replaced (C4). A sync also ends like
-  that, careful or not, when it would bring in an entry that the next start refuses (`Store.sound`). Way out if the file in
-  Drive is damaged for good: delete `chronomap-data.json` there. Library → Sync says so, for a device that shows his own data,
-  and says whether a newer version of the app is likely to help (`held` is 'damaged' when the file is cut off). The problems
-  log has the reason.
-- `syncPhotos` deletes no image in Drive as long as something lies aside on this device, or may do so because the spare store
-  is silent (31.13), as `Photos.prune` does here.
+- `run` does nothing while `Store.stopped()`.
+- **A data file in Drive that is there and cannot be read (31.15)** is never written over and never taken for no file. `run`
+  throws `holdBack(unread, copies)` before anything is changed here or there, also when there is a second file that can be read.
+  (`ensureFolders` may have written the folder's id by then, and `driveJoined` stays as it was, so the next sync that comes
+  through is a first one or a later one as before.) `stuck` is what the screen goes by (`Sync.held()`): `kind` ('newer',
+  'damaged', 'odd', or 'mixed' when the file can be read, but what comes of it together with the data here could not be:
+  `Store.sound`), `files`, `changed` (when each was last written), `good` and `other` (how many can be read, and what these hold),
+  `at`, and `may`. It stands through every further try, so that the line above the tabs does not flicker, until a sync comes
+  through or he signs in or out; `lastError` goes at every try. The problems log has the reason, once, and one line for every
+  further try (it keeps only 250).
+- **The setting `driveUnread`** (the `kind`, or '') is the same for longer: it outlives signing out and opening the app again, until
+  a sync comes through. Library → Backup and the sign-out ask by it (`unreadThere`, `onlyCopy` in js/data.js): nothing comes back
+  from Google Drive then, and what is on this device may be the only good copy. Without it "Clear everything" promised a
+  signed-out device that everything comes back. A 'newer' file is a good one, so it does not count.
+- Coming back to the app starts a sync only when the last one was more than five minutes ago. While a file holds it back, one
+  minute after the last try is enough (`LOOK_AFTER`): every try loads the whole file, but it may have been put right meanwhile, on
+  his other device or in Drive itself.
+- **Deleting the file in Drive by hand comes last** (`heldAdvice` in js/data.js), and only where the button cannot help: 'mixed' on a
+  device with his own data (`own`), and a device without the button that is the only one left with data of his. Without the file
+  the next sync takes everything on the device for new, the sample data too, and what he has deleted there of the things that
+  come with the app counts on his other devices. Where something is on none of his devices any more, the page first says how to
+  get an older version of the file back from Google Drive. The name of the file has to stay: `run` finds it by its name.
+- **"Start a new file in Google Drive…"** (js/data.js, `heldAdvice` and `startNewFile`) is `Sync.startNew(files)`, an ordinary run with
+  `giveUp`: everything is read once more; a file that can be read by then is taken in as ever; one that is not on the list, or
+  is from a newer version, stops it as ever. First his data goes into a new file (or into the other one that can be read), and
+  only then the given-up one to the bin, so that there is a whole file in Drive at every moment. Such a run waits for one that is
+  on its way instead of being dropped. A **new** file may be started only by a device that has synced with this folder and shows his
+  own data (`mayStartNew`): any other would bring the sample data in, or what it has deleted of the things that come with the app
+  (31.14). But **beside a file that can be read** every device has the button ("Go on without this file…"): that file is taken
+  in as at any sync, on a new device by `newcomer`. The sign-in is renewed before the question, because Google's window opens
+  only right after a tap.
+- **Nothing is deleted in Drive for good:** `toBin` sets `trashed: true`, for data files and images alike.
+- `syncPhotos` removes no image in Drive as long as something lies aside on this device, or may do so because the spare store
+  is silent (31.13, `keepsImages`), as `Photos.prune` does here. The question of the button for a new file asks by it, too.
 
 ## js/rescue.js
 
@@ -939,8 +972,12 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   `copy` and `older` (31.13: one of the two copies could not be read; `older` when changes may be missing, and with a text of
   its own when data has come in while something lies aside, `room().back`). The line `empty` (31.13: his own data is not on
   the screen) is no notice of the store: it comes from the setting `startedEmpty`, also while the spare store is silent. It has
-  words of its own then: what lies aside, and whether that is damaged, is not known yet.
-  Their order: NOT SAVED, then what the start found, then `spare` with its "nothing is lost", then `near`.
+  words of its own then: what lies aside, and whether that is damaged, is not known yet. `held` (31.15: a data file in Google
+  Drive cannot be read, so nothing is synced) comes from `Sync.held()`, with the event `chrono-sync`. OK puts it away for this
+  `kind`, until the app is opened again or a sync has come through (`putAway`). A button there that leads to the Library lets the
+  marker editor step aside first (`Editor.park`): on the tablet it fills the screen, and the page would open unseen below it.
+  Their order: NOT SAVED, then what the start found, then `held`, then `spare` with its "nothing is lost", then `near`, then
+  `empty`. (`held` goes before those that he cannot put away: otherwise he would never hear of it. After OK they are back.)
 - Open in the list of the heaviest markers closes the box and leaves the question to `Editor.open`, as everywhere (31.6).
 - `Room.say(saved, done)` waits for `Store.settled()`; `Room.info()` is the text of "What can I do?" and of Library →
   Backup. `beforeunload` asks before a change that is only in memory is thrown away; for the same reason a new release
