@@ -7,6 +7,8 @@
  * A sync downloads the data file, merges it record by record with the local data (newest updatedAt wins,
  * tombstones remove deleted records), writes the result back if anything changed, then uploads photos that
  * are only here and downloads photos that are only there.
+ * A data file that is there but cannot be read is never written over: the sync stops before anything is changed (31.15).
+ * Nothing is deleted in Drive for good: what has to go is moved to its bin, where it stays for 30 days.
  */
 window.Sync = (() => {
   const TOKEN_KEY = 'chronomap.gtoken';
@@ -18,6 +20,7 @@ window.Sync = (() => {
   let runStarted = 0, runNo = 0;          // when the current run began, and which run it is
   let signs = 0;                          // how often he has signed in or out: a run from before that does not go on (31.14)
   const RESUME_AFTER = 5 * 60 * 1000;     // back on screen: sync only if the last one was longer ago than this
+  const LOOK_AFTER = 60 * 1000;           // ... or this, if a file that cannot be read has stopped it (31.15)
   // One text for the shared part of a document, to tell "nothing changed" reliably. Only what somebody entered counts:
   // not the order of the keys, nor empty boxes, nor what the app works out (31.5, 31.10), so the Drive file is not
   // rewritten for that alone. The order of the records in a list does not count either (26.5): each device keeps its own
@@ -100,6 +103,7 @@ window.Sync = (() => {
   async function signIn() {
     signs++; dropToken(); // Sign in / Switch account always asks Google afresh
     await getToken('choose');
+    stuck = null; // (31.15: that was found in the Drive of the account before. Only now: if he closes Google's window, nothing has changed)
     // the account remembered from before is forgotten: the one just chosen is read from Google at the start of
     // the sync below. (It used to be kept, so the next renewal went straight back to the old account.)
     if (Store.settings().driveUser) Store.setSetting('driveUser', '');
@@ -108,7 +112,7 @@ window.Sync = (() => {
   }
   function signOut() {
     if (token && gisReady()) { try { google.accounts.oauth2.revoke(token, () => {}); } catch (e) { /* ignore */ } }
-    signs++; dropToken();
+    signs++; dropToken(); stuck = null;
     Store.setSetting('driveSync', false);
     idleStatus();
   }
@@ -194,6 +198,7 @@ window.Sync = (() => {
     return r.json();
   }
   const download = fileId => api(`files/${fileId}?alt=media`);
+  const toBin = fileId => api(`files/${fileId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
 
   // ---------- merge ----------
   // Newest version of each record wins; a tombstone newer than the record removes it.
@@ -269,13 +274,53 @@ window.Sync = (() => {
   }
   const keepSignIn = () => { if (hasToken()) saveToken(); };
 
+  // ---------- a data file that is there and cannot be read (31.15) ----------
+  // Until 31.15 it was taken for no file: this device's data went over it, on a new device the sample data. Now the sync stops, and
+  // tries again the next time. `stuck` is what is known of it: { kind, files, changed, good, other, at }, or null. It stands until a sync comes
+  // through, or he signs in or out; not like `lastError`, which goes at every try. For the line above the tabs (js/room.js) and Library -> Sync.
+  // `kind`: 'newer', the file is good, but a newer version of the app has written it; 'damaged', it is cut off, or no JSON at all;
+  // 'odd', it is not, but this version makes no sense of it (a newer one may); 'mixed', it can be read, but what comes of it together
+  // with the data here could not be. `files`: the ids of those that cannot be read, `changed`: when each was last written. `good`: how many others there are, and `other`: what
+  // these hold together (Store.summary). `at`: when that was.
+  // The setting `driveUnread` (the kind, or '') knows it for longer: also after he has signed out or opened the app again, until a sync comes
+  // through. Before he clears this device he has to hear that nothing comes back from there (js/data.js, `unreadThere`).
+  const UNREAD = { newer: 'the data file in Google Drive is from a newer version of the app', damaged: 'the data file in Google Drive is damaged or cut off',
+    odd: 'the data file in Google Drive cannot be read by this version of the app', mixed: 'the data in Google Drive cannot be read by this version of the app together with what is on this device' };
+  let stuck = null;
+  const kindOf = e => (e.newer ? 'newer' : e instanceof SyntaxError ? 'damaged' : 'odd');
+  function holdBack(unread, copies, e) { // (of several files the one counts that can be read again soonest. `e`: why, if it is not one of them)
+    const kind = ['newer', 'odd', 'damaged'].find(k => unread.some(f => f.kind === k)) || 'mixed', files = unread.map(f => f.id), docs = copies.map(c => c.doc);
+    const again = !!stuck && stuck.kind === kind && stuck.files.join() === files.join();
+    if (!again) (e ? [e] : unread.map(f => f.e)).forEach(logUnread); // (not at every try: the log holds only so many lines)
+    stuck = { kind, files, changed: unread.map(f => f.changed), good: docs.length, other: docs.length ? Store.summary(docs.reduce((a, b) => mergeDocs(a, b))) : null, at: Date.now() };
+    Store.setSetting('driveUnread', kind);
+    return Object.assign(new Error(`${UNREAD[kind]}. It was left as it is, and nothing was synced`), { held: kind, again });
+  }
+  // Only a device that shows his own data and has synced with this folder may start a new file there. Any other would put the sample
+  // data into it, or its deletions of what comes with the app, and on the device that has his data these would count (31.14).
+  // But where another file is there that can be read, every device may go on with that one: it is taken in as at any sync.
+  const mayStartNew = () => { const s = Store.settings(); return !!s.driveFolderId && Store.joined() === s.driveFolderId && !s.sampleUntouched && !(s.startedEmpty > 0); };
+  const held = () => stuck && Object.assign({ own: mayStartNew(), may: stuck.files.length > 0 && stuck.kind !== 'newer' && (stuck.good > 0 || mayStartNew()) }, stuck);
+  // He has said that `files` are to go (Library -> Sync): what is here goes into a new file, or into the one that can be read, and
+  // they go to the bin after that, so that there is always one. What can be read by then is taken in as ever, and another one that
+  // cannot be read stops the sync as ever. Answers 'new' (also when something fails after that, an image perhaps), 'read' (nothing
+  // had to go), or false.
+  async function startNew(files) {
+    const was = Store.settings().driveLastReport, ok = await run({ interactive: true, reason: 'new file', giveUp: files }), now = Store.settings().driveLastReport;
+    return now && now !== was && now.replaced ? 'new' : ok ? 'read' : false;
+  }
+
   // ---------- the sync itself ----------
-  async function run({ interactive = false, reason = '' } = {}) {
+  async function run({ interactive = false, reason = '', giveUp = [] } = {}) {
     if (Store.stopped()) return false; // (the data here could not be read: nothing goes out and nothing comes in, 31.13)
     if (!configured()) { idleStatus(); return false; }
     if (!enabled() && !interactive) return false;
     // a run the system froze in the background may never finish: after three minutes a new one may start
-    if (running && Date.now() - runStarted < 180000) { dirty = true; return false; }
+    while (running && Date.now() - runStarted < 180000) {
+      if (!giveUp.length) { dirty = true; return false; }
+      await new Promise(done => setTimeout(done, 200)); // (he has just been asked: this one waits for its turn)
+      if (!enabled()) return false;
+    }
     const my = ++runNo;
     running = true; runStarted = Date.now(); lastError = null;
     const t0 = Date.now();
@@ -290,21 +335,19 @@ window.Sync = (() => {
 
       // 1. the data file. Every copy the app can see (two devices may each have created one on their first
       //    sync) is merged in; the oldest copy is kept as the shared file and the others are moved to the bin.
-      const copies = oldestFirst(await listAll(`name='${DATA_NAME}' and trashed=false`, 'id,name,createdTime,modifiedTime,parents'));
-      let dataId = copies.length ? copies[0].id : null;
-      let remote = null, remoteText = null;
-      // A file that cannot be read stays as it is, and nothing is synced, when something on this device could not be read either
-      // (Store.careful, 31.13). (Otherwise it is replaced: C4.)
-      const careful = Store.careful(), held = e => Object.assign(new Error('the data in Google Drive cannot be read by this version of the app. It was left as it is, and nothing was synced'), { held: e instanceof SyntaxError ? 'damaged' : true });
-      const parse = txt => { // brings an older layout up to date before merging
-        try { return careful ? Store.readShared(txt) : Store.normalizeDoc(JSON.parse(txt)); } catch (e) { logUnread(e); if (careful) throw held(e); return null; }
-      };
-      if (dataId) { remoteText = await (await download(dataId)).text(); remote = parse(remoteText); }
-      for (const extra of copies.slice(1)) {
-        const doc = parse(await (await download(extra.id)).text());
-        if (doc) remote = remote ? mergeDocs(remote, doc) : doc;
+      //    All of them are read before anything is changed, here or there. `copies`: those that can be read. If one cannot, the
+      //    sync stops here (31.15), unless he has given that one up.
+      const copies = [], unread = [];
+      for (const f of oldestFirst(await listAll(`name='${DATA_NAME}' and trashed=false`, 'id,name,createdTime,modifiedTime,parents'))) {
+        const text = await (await download(f.id)).text();
+        try { copies.push(Object.assign(f, { text, doc: Store.readShared(text) })); } catch (e) { unread.push({ id: f.id, kind: kindOf(e), e, changed: f.modifiedTime }); } // (an older layout is brought up to date)
       }
       if (left()) throw new Error(NEEDS_TAP);
+      const given = copies.length || mayStartNew() ? unread.filter(u => giveUp.includes(u.id) && u.kind !== 'newer') : [];
+      if (given.length < unread.length) throw holdBack(unread, copies);
+      if (!unread.length) stuck = null;
+      let dataId = copies.length ? copies[0].id : null;
+      const remoteText = copies.length ? copies[0].text : null, remote = copies.reduce((doc, c) => (doc ? mergeDocs(doc, c.doc) : c.doc), null);
       const local = Store.exportSyncDoc(), joined = Store.joined() === folderId, since = Store.settings().freshSince;
       let merged;
       if (remote && Store.settings().sampleUntouched) merged = remote;           // fresh device: take what is in Drive, do not mix in the sample
@@ -315,8 +358,8 @@ window.Sync = (() => {
       const localKey = sharedKey(local);
       let changedHere = sharedKey(merged) !== localKey;
       // (The copy from Drive can still name a marker that was deleted here: without that it may be what is here already.)
-      if (changedHere) { try { merged = Store.normalizeDoc(merged); } catch (e) { logUnread(e); throw held(); } changedHere = sharedKey(merged) !== localKey; }
-      if (changedHere && !Store.sound(merged)) throw held(); // (an entry that makes no sense would come in here, and the next start would refuse it: 31.13)
+      if (changedHere) { try { merged = Store.normalizeDoc(merged); } catch (e) { throw holdBack([], copies, e); } changedHere = sharedKey(merged) !== localKey; }
+      if (changedHere && !Store.sound(merged)) throw holdBack([], copies); // (an entry that makes no sense would come in here, and the next start would refuse it: 31.13)
       const known = Object.assign({ sampleUntouched: false }, remote ? { driveJoined: folderId } : {}, remote && !joined ? Store.anew() : {}); // (in one save with what came from there)
       if (changedHere) Store.replaceSyncDoc(merged, known); else Store.setSettings(known);
       const finalDoc = changedHere ? Store.exportSyncDoc() : local;
@@ -329,13 +372,17 @@ window.Sync = (() => {
       } else if (text !== remoteText && !(copies.length === 1 && remote && sharedKey(remote) === finalKey)) { // same content in another key order is not a change
         await uploadUpdate(dataId, new Blob([text], { type: 'application/json' })); uploaded = true;
       }
-      Store.setSettings(Object.assign({ driveDataFileId: dataId }, remote || Store.settings().freshSince !== since ? {} : { driveJoined: folderId })); // (not if he has cleared this device for itself since: 31.14)
+      Store.setSettings(Object.assign({ driveDataFileId: dataId }, Store.settings().driveUnread ? { driveUnread: '' } : {}, remote || Store.settings().freshSince !== since ? {} : { driveJoined: folderId })); // (not if he has cleared this device for itself since: 31.14)
+      for (const u of given) { // only now, with his data safely in another file. (If one stays there, it stops the next sync: so he is told)
+        try { await toBin(u.id); } catch (e) { throw new Error('the data of this device is in Google Drive, but the file that cannot be read could not be moved to the bin there (' + e.message + ')'); }
+      }
+      stuck = null;
       for (const extra of copies.slice(1)) { // only once the merged result is safely in the shared file
-        try { await api(`files/${extra.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); } catch (e) { /* next time */ }
+        try { await toBin(extra.id); } catch (e) { /* next time */ }
       }
       const count = doc => ({ markers: (doc && doc.markers ? doc.markers : []).length, sources: (doc && doc.sources ? doc.sources : []).length, photos: (doc && doc.photos ? doc.photos : []).length });
       report = { at: Date.now(), reason, remote: count(remote), before: count(local), after: count(finalDoc), uploaded,
-        remoteModified: copies.length ? copies[0].modifiedTime : null, copies: copies.length, extraFolders };
+        remoteModified: copies.length ? copies[0].modifiedTime : null, copies: copies.length, extraFolders, replaced: given.length };
 
       // 2. photos
       await syncPhotos(photosId, finalDoc.photos);
@@ -344,19 +391,19 @@ window.Sync = (() => {
 
       Store.setSettings(Object.assign({ driveLastReport: report, driveLastSync: Date.now() }, left() ? {} : { driveSync: true }, Store.settings().driveCareful ? { driveCareful: false } : {}));
       idleStatus();
-      Log.add('sync', `${reason || 'sync'}: done in ${((Date.now() - t0) / 1000).toFixed(1)} s` + (changedHere ? ', new data arrived' : '') + (uploaded ? ', wrote the Drive file' : ', nothing to write'));
+      Log.add('sync', `${reason || 'sync'}: done in ${((Date.now() - t0) / 1000).toFixed(1)} s` + (changedHere ? ', new data arrived' : '') + (uploaded ? ', wrote the Drive file' : ', nothing to write') + (given.length ? ', the file that could not be read is in the bin of Drive (he asked for it)' : ''));
       return true;
     } catch (e) {
       lastError = e;
       if (report) Store.setSetting('driveLastReport', report); // the data part succeeded before the failure
       const quiet = e.message === NEEDS_TAP || e.message === 'offline';
       Log.add('sync', `${reason || 'sync'}: ` + (e.message === NEEDS_TAP ? 'waiting for a tap on Sync to renew the Google sign-in' : e.message === 'offline' ? 'offline' : 'FAILED after ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s: ' + e.message));
-      if (!quiet) console.warn('Sync failed', e);
+      if (!quiet && !e.again) console.warn('Sync failed', e);
       if (e.message === 'offline') setStatus('offline', 'Offline');
       else if (e.message === NEEDS_TAP) setStatus('signin', signInAgain());
       else if (!hasToken()) setStatus('signin', 'Sign in to sync');
       else setStatus('error', 'Sync failed');
-      if (interactive && e.message !== 'offline') UI.toast('Sync: ' + e.message + (e.held ? '. What you can do: Library → Sync' : ''), 'error');
+      if (interactive && e.message !== 'offline') UI.toast('Sync: ' + e.message + (e.held === 'newer' ? '. Open the app again, so that it updates' : e.held ? '. What you can do: Library → Sync' : ''), 'error');
       return false;
     } finally {
       if (runNo === my) { // (a run that was overtaken after freezing must not clear the newer one's flag)
@@ -365,8 +412,11 @@ window.Sync = (() => {
       }
     }
   }
-  // `sent`: the image records in the data that is in Drive now. None of these images is deleted there, even if he has cleared this device
-  // for itself in the meantime (31.14).
+  // `sent`: the image records in the data that is in Drive now. None of these images is removed there, even if he has cleared this device
+  // for itself in the meantime (31.14). What is removed goes to the bin of Drive, where he can still get it back (31.15).
+  // An image in Drive that no record names goes to the bin there. Not while something lies aside here that could not be read, or may do
+  // so because the spare store does not answer: its images stay in Drive then, as they do on this device (31.13).
+  const keepsImages = () => Store.asides().length > 0 || !!Store.room().shut;
   async function syncPhotos(photosId, sent) {
     if (!Photos.isReady()) return;
     const remoteFiles = await listAll(`'${photosId}' in parents and trashed=false`, 'id,name,size');
@@ -385,9 +435,7 @@ window.Sync = (() => {
       }
     }
     const ids = new Set(photos.concat(sent).map(p => p.id));
-    // (Not while something lies aside here that could not be read, or may do so because the spare store does not answer: its images
-    // stay in Drive then, as they do on this device. 31.13)
-    if (!Store.asides().length && !Store.room().shut) for (const [pid, f] of remoteByPid) if (!ids.has(pid)) await api(`files/${f.id}`, { method: 'DELETE' });
+    if (!keepsImages()) for (const [pid, f] of remoteByPid) if (!ids.has(pid)) await toBin(f.id);
     if (changed) Store.notify({ type: 'photos' });
   }
   // ---------- the problems log travels too ----------
@@ -446,11 +494,14 @@ window.Sync = (() => {
     window.addEventListener('offline', idleStatus);
     // Coming back to the app is kept quiet: the screen settles first, and a sync runs only if the last one was
     // more than five minutes ago (changes made here are already sent when the app is hidden, or by their own timer).
+    // One that was stopped by a file that cannot be read (31.15) counts for a minute: it has loaded the whole file. But that may be put
+    // right at any time, on his other device or in Drive itself.
     let resumeTimer = null;
     document.addEventListener('visibilitychange', () => {
       clearTimeout(resumeTimer);
       if (document.visibilityState === 'hidden') { flush(); return; }
-      if (!enabled() || Math.abs(Date.now() - (Store.settings().driveLastSync || 0)) < RESUME_AFTER) return; // (a last sync in the future: the clock was set back)
+      const [at, wait] = stuck ? [stuck.at, LOOK_AFTER] : [Store.settings().driveLastSync, RESUME_AFTER];
+      if (!enabled() || Math.abs(Date.now() - (at || 0)) < wait) return; // (a last sync in the future: the clock was set back)
       resumeTimer = setTimeout(() => { if (document.visibilityState === 'visible') run({ reason: 'visible' }); }, 4000);
     });
     window.addEventListener('pagehide', flush);
@@ -459,5 +510,5 @@ window.Sync = (() => {
   }
   function folderUrl() { const id = Store.settings().driveFolderId; return id ? `https://drive.google.com/drive/folders/${id}` : null; }
 
-  return { init, run, signIn, signOut, schedule, flush, otherLogs, mergeDocs, peek, keepSignIn, folderUrl, status: () => status, lastError: () => lastError, enabled, configured, hasToken, timeAgo };
+  return { init, run, signIn, signOut, schedule, flush, otherLogs, mergeDocs, peek, keepSignIn, folderUrl, held, keepsImages, startNew, status: () => status, lastError: () => lastError, enabled, configured, hasToken, timeAgo };
 })();

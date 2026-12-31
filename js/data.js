@@ -61,10 +61,7 @@ window.DataTab = (() => {
       statusLine.innerHTML = '';
       statusLine.append(h('strong', {}, { off: 'Not signed in', signin: 'Signed out (sign in to sync)', syncing: cur.text, ok: 'Signed in · ' + cur.text, error: 'Sync failed', offline: 'Offline' }[cur.state] || cur.text));
       if (cur.state === 'error' && Sync.lastError()) statusLine.append(h('div', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, Sync.lastError().message));
-      const held = cur.state === 'error' && Sync.lastError() && Sync.lastError().held; // (31.13)
-      if (held) statusLine.append(h('p', { class: 'hint' }, 'Nothing of yours is lost: what you enter stays on this device, and nothing goes to Google Drive until the app can read what is there. '
-        + (held === 'damaged' ? 'The file there is damaged or cut off, so a newer version of the app will hardly help. If this device shows your own data:' : 'A newer version of the app most likely can; the app looks for one every time it opens. Only if that never helps, and only if this device shows your own data:')
-        + ' open the Drive folder and delete the file chronomap-data.json there. The next sync then puts the data of this device in its place.'));
+      if (Sync.held()) statusLine.append(heldAdvice(Sync.held()));
       const ss = Store.settings();
       if (ss.driveUser) statusLine.append(h('div', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, 'Google account: ', h('strong', {}, ss.driveUser), ' (every device must show the same account)'));
       if (ss.driveLastSync) statusLine.append(h('div', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, 'Last successful sync: ' + new Date(ss.driveLastSync).toLocaleString()));
@@ -72,8 +69,8 @@ window.DataTab = (() => {
       if (rp && rp.after) {
         const c = x => `${x.markers} marker${x.markers === 1 ? '' : 's'}, ${x.sources} source${x.sources === 1 ? '' : 's'}, ${x.photos} image${x.photos === 1 ? '' : 's'}`;
         statusLine.append(h('div', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } },
-          `Drive file had ${c(rp.remote)}` + (rp.remoteModified ? ` (last written ${new Date(rp.remoteModified).toLocaleString()})` : '') + `; this device had ${c(rp.before)}; now both have ${c(rp.after)}`
-          + (rp.uploaded ? ' · this device wrote the file' : ' · nothing to write') + (rp.copies > 1 ? ` · merged ${rp.copies} copies of the file` : '') + (rp.extraFolders ? ` · ${rp.extraFolders} extra "Chrono Map" folder(s) in Drive are ignored` : '')));
+          (rp.replaced && !rp.copies ? 'A new Drive file was started' : `Drive file had ${c(rp.remote)}`) + (rp.remoteModified ? ` (last written ${new Date(rp.remoteModified).toLocaleString()})` : '') + `; this device had ${c(rp.before)}; now both have ${c(rp.after)}`
+          + (rp.uploaded ? ' · this device wrote the file' : ' · nothing to write') + (rp.replaced ? ' · the file that could not be read went to the bin of Google Drive' : '') + (rp.copies > 1 ? ` · merged ${rp.copies} copies of the file` : '') + (rp.extraFolders ? ` · ${rp.extraFolders} extra "Chrono Map" folder(s) in Drive are ignored` : '')));
       }
     };
     paint();
@@ -92,10 +89,58 @@ window.DataTab = (() => {
           ? h('button', { class: 'primary', onclick: () => Sync.run({ interactive: true, reason: 'button' }) }, Sync.hasToken() ? '⟳ Sync now' : '⟳ Sync now (renews the sign-in)')
           : h('button', { class: 'primary', disabled: !configured, onclick: () => Sync.signIn().then(() => render()).catch(e => UI.toast('Sign-in: ' + e.message, 'error')) }, '🔑 Sign in with Google'),
         Sync.enabled() ? h('button', { title: 'Sign in again and choose the Google account, for a device that is on the wrong one', onclick: () => Sync.signIn().then(() => render()).catch(e => UI.toast('Sign-in: ' + e.message, 'error')) }, '🔑 Switch account…') : null,
-        Sync.enabled() ? h('button', { onclick: () => { if (confirm('Stop syncing on this device? Your data stays here and in Drive; nothing is deleted.')) { Sync.signOut(); render(); } } }, 'Sign out') : null,
+        Sync.enabled() ? h('button', { onclick: () => { if (confirm(unreadThere() ? 'Stop syncing on this device? What is on it stays here, and nothing is deleted.' + (onlyCopy() ? ' But the app could not read the data file in Google Drive. So do not clear this device: what is on it may be the only good copy of your data.' : '') : 'Stop syncing on this device? Your data stays here and in Drive; nothing is deleted.')) { Sync.signOut(); render(); } } }, 'Sign out') : null,
         folder ? h('a', { href: folder, target: '_blank', rel: 'noopener', style: { color: 'var(--accent)' } }, 'Open the Drive folder ↗') : null,
         h('span', { class: 'spacer' }),
         s.sampleUntouched && Store.markers().length ? h('span', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, 'This device still shows the untouched sample; the first sync will replace it with what is in Drive.') : null));
+  }
+
+  // A data file in Google Drive is there and cannot be read, so nothing is synced (31.15): what that means, and what he can do.
+  // `kind`, `files`, `good`: js/sync.js, `stuck`. `own`: this device shows his data and has synced with this folder. `may`: it may start a new
+  // file, or go on with the one that can be read. (Any other device hears last of all that the file can be deleted by hand, and only for the
+  // case that he has no other one: what is on it would go into Drive then, the sample data too, and what he has deleted here of the things
+  // that come with the app would count on all of his devices. For the older versions that Google Drive keeps see
+  // support.google.com/drive/answer/2409045.)
+  // `unreadThere`: at the last sync it was so, and nothing has come through since. So nothing comes back from there. (A file from a newer
+  // version is good: that comes back when the app has updated.)
+  const unreadThere = () => { const kind = Store.settings().driveUnread; return !!kind && kind !== 'newer'; };
+  // What is on this device may be the only good copy of his data then.
+  const onlyCopy = () => { const s = Store.settings(); return unreadThere() && !!Store.joined() && !s.sampleUntouched && !(s.startedEmpty > 0); };
+  let starting = false;
+  function heldAdvice({ kind, files, changed, good, own, may }) {
+    const p = text => h('p', { class: 'hint' }, text), one = files.length < 2, row = (...b) => h('div', { class: 'backup-row' }, ...b);
+    const again = h('button', { onclick: () => location.reload() }, 'Open again');
+    const which = files.length + good > 1 && changed[0] ? ` that was last changed on ${new Date(changed[0]).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''; // (there are others of that name)
+    const older = p(`If something of yours is no longer on any of your devices${may ? ', do not press that button yet' : ''}: Google Drive keeps the older versions of a file for about 30 days, and one of them may be good. On a computer, open the Drive folder, select the file chronomap-data.json${which}, and choose More (⋮) → File information → Manage versions. Download the newest version first and keep it: somebody may still be able to repair it. Then download the one before it, and put that one back in the same place with "Upload new version". The file has to be called chronomap-data.json there, as before. Then come back here and press "Sync now". If it cannot be read either, try an older one.`
+      + (may ? ' If none can be read, press the button.' : Store.settings().sampleUntouched ? '' : ' If none can be read, and you have no other device that shows your data: delete the file there. The next sync then puts what is on this device in its place.'));
+    const safe = p('Nothing of yours is lost: what you enter stays on this device, and what is in Google Drive stays as it is. The app tries again at every sync' + (kind === 'newer' ? '.' : ', and goes on by itself as soon as it can read the file.'));
+    if (kind === 'newer') return h('div', {}, safe, p('The file is good: a newer version of the app has written it, most likely on your other device. Open the app again, so that it updates here too. When this device is online, that usually takes less than a minute.'), row(again));
+    if (kind === 'mixed') return h('div', {}, safe, p('A newer version of the app perhaps can read it: open the app again, so that it updates.' + (own ? ` Only if that never helps: open the Drive folder, download the ${good > 1 ? 'files' : 'file'} chronomap-data.json first, and only then delete ${good > 1 ? 'them' : 'it'} there. The next sync then puts what is on this device in ${good > 1 ? 'their' : 'its'} place.` : '')), row(again));
+    const what = kind === 'damaged' ? 'The file is damaged or cut off, so an update of the app will hardly help. ' : 'The file is not cut off, but something in it makes no sense to this version of the app. A newer version perhaps can read it: open the app again first, so that it updates. ';
+    const first = kind === 'odd' ? 'Only if that does not help: ' : '', begin = t => (first ? first + t : t[0].toUpperCase() + t.slice(1));
+    if (!may) return h('div', {}, safe, p(what + begin('go to the device that has your data. There, Library → Sync has a button for this. It is not here, because as far as the app can tell this device does not show all of your data.')),
+      kind === 'odd' ? row(again) : null, older);
+    return h('div', {}, safe, p(what + begin(good ? `the app can go on without ${one ? 'this file' : 'these files'}. There is another data file in Google Drive that it can read.` : 'you can start a new file with what is on this device.') + ' What only your other device has is added at its next sync.'),
+      row(kind === 'odd' ? again : null, h('button', { disabled: starting, onclick: () => startNewFile() }, good ? `Go on without ${one ? 'this file' : 'these files'}…` : 'Start a new file in Google Drive…')), older);
+  }
+  async function startNewFile() {
+    if (starting) return;
+    starting = true;
+    const well = () => UI.toast('The app can read the file in Google Drive again. Everything is synced, and nothing had to be replaced.');
+    try {
+      // (Google's window opens only right after a tap: so the sign-in is renewed before the question, not after it)
+      if (!Sync.hasToken() && await Sync.run({ interactive: true, reason: 'button' })) { well(); return; }
+      const now = Sync.held(); if (!Sync.hasToken() || !now || !now.may) return;
+      const { markers, last } = now.good ? now.other : Store.summary(Store.exportSyncDoc()), one = now.files.length < 2;
+      if (!confirm((now.good ? `Go on without the ${one ? 'file' : 'files'} in Google Drive that cannot be read?\n\nThe other data file there` : 'Start a new data file in Google Drive with what is on this device?\n\nThis device')
+        + ` holds ${markers} marker${markers === 1 ? '' : 's'}.${last ? ` The last change is from ${new Date(last).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.` : ''}${now.good && !Store.settings().sampleUntouched ? ' What you have entered on this device is joined with it.' : ''} What only your other device has is added at its next sync.`
+        + (Store.careful() ? '\n\nSomething on this device could not be read either, so your last changes may be missing here. If your other device has them, press Cancel and do this there.' : '')
+        + `\n\nThe ${now.kind === 'damaged' ? 'damaged ' : ''}${one ? 'file' : 'files'}${now.kind === 'damaged' ? '' : ' that cannot be read'} ${one ? 'goes' : 'go'} to the bin of Google Drive, where ${one ? 'it stays' : 'they stay'} for 30 days.${Sync.keepsImages() ? '' : ` The same goes for images there that ${now.good ? 'neither the other file nor this device knows' : 'this device does not know'}.`}`)) return;
+      const did = await Sync.startNew(now.files);
+      if (did === 'new') UI.toast(`Done. ${now.good ? 'The app goes on with the other data file' : 'The data of this device is in Google Drive'}, and the ${one ? 'file' : 'files'} that could not be read ${one ? 'is' : 'are'} in the bin there.`);
+      else if (did) well();
+      else if (Sync.status().state === 'offline') UI.toast('This device is offline. Nothing was changed in Google Drive.', 'error');
+    } finally { starting = false; redraw(); }
   }
 
   function relationsSection() {
@@ -513,6 +558,8 @@ window.DataTab = (() => {
     const everywhere = () => Store.clearsAll() && !(Store.settings().startedEmpty > 0);
     const where = () => {
       const s = Store.settings(), drive = 'Google Drive' + (s.driveUser ? ` (${s.driveUser})` : '');
+      if (unreadThere() && Store.joined() && !(s.startedEmpty > 0)) return `The app could not read the data file in ${drive} at its last try. So do not count on anything coming back from there${onlyCopy() ? ': what is on this device may be the only good copy of your data' : ''}. `
+        + (everywhere() ? 'This counts on this device at once, and in Google Drive and on your other devices as soon as the app can sync again.' : 'This counts only on this device, because it is signed out.');
       return s.startedEmpty > 0 ? 'This counts only for what you have entered since you started with an empty app' + (Store.clearsAll() ? `, here, in ${drive} and on your other devices` : '') + '. Your own data, which is not on the screen now, is not touched.'
         : everywhere() ? `This device syncs, so this counts everywhere: on this device, in ${drive} and, at their next sync, on your other devices. To clear only this device, press Cancel and sign out first (Library → Sync → Sign out).`
         : Store.joined() ? `This counts only on this device, because it is signed out. What is in ${drive} and on your other devices stays as it is, and comes back here when you sign in. What you entered here since the last sync is not there: that is gone for good.`
@@ -521,7 +568,7 @@ window.DataTab = (() => {
     const clear = () => {
       if (!confirm('Clear everything?\n\nThis deletes all markers with their facts, time gaps, sources and images, and the categories, fact types and tie types you made yourself. Those that come with the app are there again as at the very first start, also the ones you have changed or deleted.'
         + (Store.asides().length ? ' The data that could not be read (below, on this page) stays.' : '') + '\n\n' + where() + lostToo())) return;
-      if (confirm((everywhere() ? 'Really delete everything, in Google Drive and on your other devices too?' : Store.settings().startedEmpty > 0 ? 'Really delete it?' : 'Really delete everything on this device?') + ' Export first if unsure.')) Store.clearAll();
+      if (confirm((everywhere() ? 'Really delete everything, in Google Drive and on your other devices too?' : Store.settings().startedEmpty > 0 ? 'Really delete it?' : 'Really delete everything on this device?') + (onlyCopy() ? ' It may be the only good copy of your data: export it first.' : ' Export first if unsure.'))) Store.clearAll();
     };
     const sample = () => {
       if (!Store.clearsAll() && !confirm('Load the sample data?\n\nIt takes the place of everything on this device (export first if you want to keep it).\n\n' + where() + lostToo())) return;

@@ -555,8 +555,9 @@ window.Store = (() => {
   // A text counts as a whole. One record that makes no sense, and it cannot be read: leaving that record out would take it out
   // of everything that points to it as well (cleanReferences), the next save would make that final, and a sync would carry it
   // to the other device.
-  function readDoc(text) {
+  function readDoc(text, upTo = Infinity) {
     const o = JSON.parse(text);
+    if (o && o.version > upTo) throw Object.assign(new Error('it is from a newer version of the app'), { newer: true });
     if (!o || !Array.isArray(o.markers)) throw new Error('this is no Chrono Map data');
     checkRecords(o);
     const d = normalize(o), views = d.settings.networkViews || [];
@@ -771,7 +772,10 @@ window.Store = (() => {
     if (!d && !s) throw err || new Error('there is nothing in it');
     return { doc: d && s ? withSpare(d, usual, s, {}) : d || s, rest };
   }
-  const readShared = text => leanDoc(readDoc(text)); // the file in Drive, in the form that Sync.mergeDocs takes
+  // The file in Drive, in the form that Sync.mergeDocs takes. If its `version` is higher than VERSION, it is not for this version of
+  // the app, even if it looks as if it could be read: what this one does not know would be missing when it writes the file again
+  // (31.15). So a layout that older versions must not write gets a higher VERSION.
+  const readShared = text => leanDoc(readDoc(text, VERSION));
   // A file he has chosen: a backup, or one with data that could not be read.
   function readFile(text) {
     let o; try { o = JSON.parse(text); } catch (e) { throw new Error('this file is damaged or cut off, or it is no Chrono Map file'); }
@@ -919,8 +923,8 @@ window.Store = (() => {
   // For the screen. `shut`: see above. `busy`: a save is still on its way to the spare store. `last`: the time of the last change in what is
   // on the screen at the start, for the notice 'older'. `settled` waits for a save and tells where the last one went; every message that says "saved" waits
   // for that (Room.say). (While the start has stopped, `notice` and `shut` keep every part of the app away from what is stored.)
-  // Something here could not be read, and no sync has come through since (`driveCareful`; or it still lies here). A file in Drive
-  // that cannot be read is most likely the same thing then, or newer: js/sync.js leaves it as it is.
+  // Something here could not be read, and no sync has come through since (`driveCareful`; or it still lies here): his last changes
+  // may be missing here. He is told so before what is here takes the place of a file in Drive that cannot be read (js/data.js, 31.15).
   const careful = () => asides.length > 0 || shut || !!S.settings.driveCareful;
   const room = () => ({ used, max: ROOM, kept, busy: putting, refused, notice: stopped ? 'unread' : notice, shut: shut || !!stopped, last: lastTaken, back: asides.some(a => a.back && !a.told) });
   const settled = () => (putting ? job.then(settled) : Promise.resolve(kept));

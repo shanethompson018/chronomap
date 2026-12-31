@@ -64,10 +64,10 @@ label { display: block; }
 .spacer { flex: 1; }
 h2, h3, h4 { margin: 0; }
 
-/* ---------- the notice about a full storage (31.5), above everything but dialogs ---------- */
+/* ---------- the notice about a full storage (31.5), or a file in Drive that cannot be read (31.15), above everything but dialogs ---------- */
 .room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex: none; padding: 6px 14px; background: var(--bg3); border-bottom: 1px solid var(--border); font-size: calc(13px * var(--fs)); }
 .room-bar > span { flex: 1 1 calc(300px * var(--fs)); min-width: 0; }
-.room-bar.spare, .room-bar.window, .room-bar.unread, .room-bar.gone, .room-bar.copy, .room-bar.older { border-bottom: 3px solid var(--danger); }
+.room-bar.spare, .room-bar.window, .room-bar.unread, .room-bar.gone, .room-bar.copy, .room-bar.older, .room-bar.held { border-bottom: 3px solid var(--danger); }
 body.eink .room-bar { background: #fff; border-bottom: 3px solid #000; }
 /* The page that takes the place of the app when the data could not be read (js/rescue.js) */
 body.stopped > *:not(.rescue):not(#toast-host) { display: none !important; }

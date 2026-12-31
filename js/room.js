@@ -2,12 +2,13 @@
  * no longer fits; what he can do about it (a dialog, and in Library → Backup); and `say`, for every message that
  * something was saved: it is shown only when that is true. Where data that does not fit goes is in store.js ("where it
  * is stored"). The notice stands above the top bar and the full-screen editor begins below it (css: --bar-h), so that
- * it is seen while a marker is being edited too. */
+ * it is seen while a marker is being edited too. The same place says so when a data file in Google Drive cannot be read, so
+ * that nothing is synced (31.15, js/sync.js `held`). */
 window.Room = (() => {
   const { h } = UI;
   const STEPS = [80, 90, 95];             // per cent full: he is told at the first, and again at each of the others
   const SEEN_KEY = 'chronomap.roomSeen';  // the step at which he last put the notice away (kept on this device)
-  let bar = null, drawn = '', trouble = false;
+  let bar = null, drawn = '', trouble = false, putAway = ''; // (`putAway`: the kind of file in Drive that cannot be read about which he has pressed OK, until the app is opened again)
 
   const kb = n => `${Math.round(n / 1024).toLocaleString()} KB`;
   const percent = (r = Store.room()) => Math.floor(r.used / r.max * 100);
@@ -21,9 +22,11 @@ window.Room = (() => {
     if (r.kept !== 'here') trouble = true;
     else if (trouble) { trouble = false; if (!r.notice) UI.toast('There is room again. Everything you saved is kept as usual.'); }
     if (!step && seen()) setSeen(0);
-    // NOT SAVED goes before anything about the start, and that before "nothing is lost".
-    const state = r.kept === 'window' ? (r.notice === 'unread' ? 'both' : 'window') : r.notice || (r.kept === 'spare' ? 'spare' : step > seen() ? 'near' : (aside || r.shut) && Store.settings().startedEmpty > 0 ? 'empty' : '');
-    const now = state + (state === 'near' ? full : r.refused) + (state === 'older' || state === 'empty' ? Store.asides().length + String(r.back) : '');
+    const file = Sync.held(); if (!file) putAway = '';
+    // NOT SAVED goes before anything about the start, and that before "nothing is lost". (The file in Drive goes before what he cannot
+    // put away: otherwise he would never hear of it.)
+    const state = r.kept === 'window' ? (r.notice === 'unread' ? 'both' : 'window') : r.notice || (file && file.kind !== putAway ? 'held' : r.kept === 'spare' ? 'spare' : step > seen() ? 'near' : (aside || r.shut) && Store.settings().startedEmpty > 0 ? 'empty' : '');
+    const now = state + (state === 'near' ? full : state === 'held' ? file.kind : r.refused) + (state === 'older' || state === 'empty' ? Store.asides().length + String(r.back) : '');
     if (now === drawn) return;
     drawn = now;
     const exp = () => h('button', { class: 'small primary', onclick: () => DataTab.exportFile(true) }, '⬇ Export');
@@ -31,7 +34,8 @@ window.Room = (() => {
     const again = () => h('button', { class: 'small primary', onclick: () => location.reload() }, 'Open again');
     const ok = () => h('button', { class: 'small', onclick: Store.noticeSeen }, 'OK');
     const lies = aside ? ' What could not be read is kept: see Library → Backup.' : ''; // (31.13)
-    const toBackup = () => (aside ? h('button', { class: 'small', onclick: () => { App.showTab('data'); DataTab.show('backup'); } }, 'Library → Backup') : null);
+    const go = part => { Editor.park(); App.showTab('data'); DataTab.show(part); }; // (on the tablet the marker editor fills the screen: it steps aside, with the work kept)
+    const toBackup = () => (aside ? h('button', { class: 'small', onclick: () => go('backup') }, 'Library → Backup') : null);
     const no = r.refused ? `This browser does not let the app save in the usual place (${r.refused}).` : '';
     const parts = {
       near: () => [h('span', {}, `The app's storage on this device is ${full < 100 ? full + '% ' : ''}full. So far everything fits.`), what(),
@@ -45,6 +49,9 @@ window.Room = (() => {
       empty: () => [h('span', {}, h('strong', {}, 'Your own data is not on the screen.'), aside && Store.asides().every(Store.damaged) ? ' It is damaged or cut off. The app keeps it on this device: see Library → Backup. When you no longer need it, remove it there.'
         : aside ? ' The app could not open it, and keeps it on this device. After an update of the app, let it try again: see Library → Backup. What you enter now is added to it then.'
         : ' The app could not open it, and keeps it in the spare store on this device, which does not answer now. Open the app again later. What you enter now is saved as usual.'), toBackup()],
+      held: () => [h('span', {}, h('strong', {}, 'Nothing is synced now.'), file.kind === 'newer' ? ' A newer version of the app has written the data file in Google Drive. Nothing is lost. Open the app again, so that it updates here too.'
+        : ' The app cannot read the data file in Google Drive. Nothing is lost: what you enter stays on this device, and that file stays as it is.'),
+        file.kind === 'newer' ? again() : h('button', { class: 'small', onclick: () => go('sync') }, 'Library → Sync'), h('button', { class: 'small', onclick: () => { putAway = file.kind; paint(); } }, 'OK')],
       gone: () => [h('span', {}, h('strong', {}, 'Your last changes may be missing.'), ' They did not fit in the app\'s storage, and the app was closed before they could be kept elsewhere. Please look at what you entered last.'), ok()],
     };
     bar.innerHTML = '';
@@ -93,7 +100,7 @@ window.Room = (() => {
 
   function init() {
     bar = document.getElementById('room-bar');
-    document.addEventListener('chrono-room', paint);
+    document.addEventListener('chrono-room', paint); document.addEventListener('chrono-sync', paint);
     // a change that is nowhere but in this window: the browser asks before the window is closed or reloaded
     window.addEventListener('beforeunload', e => { const r = Store.room(); if (r.kept === 'window' || r.busy) { e.preventDefault(); e.returnValue = ''; } });
     paint();
