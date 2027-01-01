@@ -109,7 +109,7 @@ window.DataTab = (() => {
   let starting = false;
   function heldAdvice({ kind, files, changed, good, own, may }) {
     const p = text => h('p', { class: 'hint' }, text), one = files.length < 2, row = (...b) => h('div', { class: 'backup-row' }, ...b);
-    const again = h('button', { onclick: () => location.reload() }, 'Open again');
+    const again = h('button', { onclick: () => App.openAgain() }, 'Open again');
     const which = files.length + good > 1 && changed[0] ? ` that was last changed on ${new Date(changed[0]).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''; // (there are others of that name)
     const older = p(`If something of yours is no longer on any of your devices${may ? ', do not press that button yet' : ''}: Google Drive keeps the older versions of a file for about 30 days, and one of them may be good. On a computer, open the Drive folder, select the file chronomap-data.json${which}, and choose More (⋮) → File information → Manage versions. Download the newest version first and keep it: somebody may still be able to repair it. Then download the one before it, and put that one back in the same place with "Upload new version". The file has to be called chronomap-data.json there, as before. Then come back here and press "Sync now". If it cannot be read either, try an older one.`
       + (may ? ' If none can be read, press the button.' : Store.settings().sampleUntouched ? '' : ' If none can be read, and you have no other device that shows your data: delete the file there. The next sync then puts what is on this device in its place.'));

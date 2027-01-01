@@ -4,9 +4,9 @@ window.MapView = (() => {
   let map, baseLayers = {}, currentBase = null, tieLayer;
   const layers = new Map();          // 'markerId|moveId' -> { key, markerId, kind, layer, sig, weight }
   const primary = new Map();         // markerId -> the copy with the highest weight (used for ties and locate)
-  let t = 0, range = { min: 0, max: 1 }, ignoreTime = false, playTimer = null;
+  let t = 0, range = { min: 0, max: 1 }, own = range, ignoreTime = false, playTimer = null; // own: the time of his markers; range: the slider's, which can reach further
   let hiddenCats = new Set(), search = '', sourceFilter = '';
-  let pick = null;                   // { no, type:'point'|'shape'|'edit'|'move', kind, cb, points, layer, verts, ... }
+  let pick = null;                   // { no, type:'point'|'shape'|'edit'|'move', kind, cb, points, layer, verts, ... }; fresh: 'point'|'area'|'route' when a new marker opens with it (31.16)
   let pickNo = 0;                    // each step on the map has a number, so that the editor knows whether the one it started still goes on (31.6)
   let showLabels = true, showTies = true;
 
@@ -75,7 +75,10 @@ window.MapView = (() => {
     $('m-add-area').onclick = () => addShape('area');
     $('m-add-path').onclick = () => addShape('path');
     $('m-overlay').onclick = () => Overlay.open();
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && pick && !document.querySelector('.modal-overlay:not(.side-modal)')) cancelPick(); });
+    // Escape: one press does one thing, and what is in front goes first: a dialog closes and the drawing stays; behind the full-screen
+    // editor nothing happens to it. (A panel at the side covers nothing: it stays, and the next press closes it.)
+    const covered = () => document.body.classList.contains('editing') || !!document.querySelector('.modal-overlay:not(.side-modal)');
+    document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !pick || covered()) return; e.stopImmediatePropagation(); if (!e.repeat) stopHere(); });
 
     Store.subscribe(onStore);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && playTimer) togglePlay(); }); // no playing in the background
@@ -118,7 +121,7 @@ window.MapView = (() => {
 
   function onStore(evt) {
     if (evt.type === 'photos' || evt.type === 'photo') { refresh(); return; } // pins pick up new profile pictures
-    resetRange(false);
+    resetRange(false, evt.type === 'all' && !evt.sync);
     renderCats();
     refresh();
     if (evt.type === 'marker' && evt.id) {
@@ -138,8 +141,12 @@ window.MapView = (() => {
   }
 
   // ---------- time ----------
-  function resetRange(jumpToStart) {
-    range = Store.timeRange();
+  function resetRange(jumpToStart, others) { // others: other data stand here now (an import, the sample data, "Clear everything")
+    // He can type a date outside the time of his markers. There the slider stays until he moves it, whatever is saved or comes in from
+    // the other device, and while he places or draws a new marker it stays in any case: that gets its date (31.16).
+    const stays = !jumpToStart && ((pick && pick.fresh) || (!others && (t < own.min || t > own.max)));
+    own = Store.timeRange();
+    range = stays ? { min: Math.min(own.min, t), max: Math.max(own.max, t) } : Object.assign({}, own);
     applyRange();
     if (jumpToStart || t < range.min || t > range.max) {
       // start where the first marker appears, rather than at the padded edge of the range
@@ -781,6 +788,12 @@ window.MapView = (() => {
     if (window.Editor) Editor.park(); // the editor is a full-screen view: it steps aside while the map is in use…
   }
   function hideBanner() { $('map-banner').classList.add('hidden'); if (window.Editor) Editor.unpark(true); } // …and returns when the step ends
+  // The way back to a marker that is open and minimised while he draws a new one ('' takes it away): here, because the bar lies
+  // where the editor's own button would be (31.16).
+  function wayBack(label, fn) {
+    const b = $('map-banner'), old = b.querySelector('.way-back'); if (old) old.remove();
+    if (label && pick) b.append(UI.h('button', { class: 'way-back', onclick: fn }, label));
+  }
   // A coordinates box in the banner: typing a position (decimal or degrees, with or without N/S/E/W) is the same
   // as clicking that spot on the map. Enter or the Go button applies it.
   function coordBox(onPos) {
@@ -791,16 +804,21 @@ window.MapView = (() => {
     return inp;
   }
 
-  function pickPoint(cb, text, onCancel) {
+  // Whoever starts a step on the map has asked already whether the one that goes on may end (Editor.mayTakeMap, 31.16): these drop it without a question.
+  function pickPoint(cb, text, onCancel, fresh) {
     cancelPick();
-    pick = { no: ++pickNo, type: 'point', cb, onCancel };
+    pick = { no: ++pickNo, type: 'point', cb, onCancel, fresh };
     $('map').classList.add('picking');
     banner(text || 'Click on the map to place the point', [{ label: 'Cancel', fn: cancelPick }]);
-    coordBox(ll => { if (!pick || pick.type !== 'point') return; const done = pick.cb; pick.onCancel = null; cancelPick(); done(ll); });
+    coordBox(pointPicked);
   }
-  function drawShape(kind, initial, cb) {
+  function pointPicked(ll) { // clicked, or typed in the banner
+    if (!pick || pick.type !== 'point' || !mayFinish()) return;
+    const done = pick.cb; pick.onCancel = null; cancelPick(); done(ll);
+  }
+  function drawShape(kind, initial, cb, fresh) {
     cancelPick();
-    pick = { no: ++pickNo, type: 'shape', kind, cb, points: (initial || []).map(p => [+p[0], +p[1]]) };
+    pick = { no: ++pickNo, type: 'shape', kind, cb, points: (initial || []).map(p => [+p[0], +p[1]]), fresh };
     pick.began = String(pick.points); // (the extent begins with a copy of the border)
     pick.layer = (kind === 'area' ? L.polygon : L.polyline)(pick.points, { color: '#ffb84f', weight: 3, dashArray: '6 4', fillOpacity: 0.15 }).addTo(map);
     pick.verts = L.layerGroup().addTo(map);
@@ -819,13 +837,19 @@ window.MapView = (() => {
   }
   function finishShape() {
     if (!pick || pick.type !== 'shape') return;
-    const pts = pick.points.slice();
-    // a double-click also fires two clicks at the same spot: drop the duplicate
+    const pts = pick.points;
+    // a double-click also fires two clicks at the same spot: drop the duplicate (from the drawing itself, which can go on after this)
     while (pts.length >= 2 && Math.abs(pts[pts.length - 1][0] - pts[pts.length - 2][0]) < 1e-6 && Math.abs(pts[pts.length - 1][1] - pts[pts.length - 2][1]) < 1e-6) pts.pop();
+    redrawTemp();
     const need = pick.kind === 'area' ? 3 : 2;
     if (pts.length < need) { UI.toast(`Add at least ${need} points`, 'error'); return; }
+    if (!mayFinish()) return;
     const cb = pick.cb; cancelPick(); cb(pts);
   }
+  // The step has its result. If a new marker opens with it, that takes the place of what is open in the editor: he is asked before
+  // anything here is touched, so that after a "no" the drawing is still there (31.16).
+  const AGAIN = { point: 'choose the place again', shape: 'press Finish again', edit: 'press Done again' };
+  const mayFinish = () => !pick.fresh || Editor.mayOpen(`open the new ${pick.fresh}`, AGAIN[pick.type], pick.type !== 'point');
   function cancelPick() {
     if (!pick) return;
     const was = pick;
@@ -837,9 +861,24 @@ window.MapView = (() => {
     hideBanner();
     if (was.onCancel) was.onCancel();
   }
+  // What Cancel would throw away, in words, or '' (what ends a step in another way asks by it): a drawing, an outline
+  // that was changed or that Fill or Trace just made, a pin that is not where it was.
+  function pickHasWork() {
+    if (!pick) return '';
+    if (pick.type === 'move') return pick.layer.getLatLng().equals(pick.from) ? '' : "the pin's new place";
+    return (pick.type === 'shape' && pick.points.length > 0 && String(pick.points) !== pick.began) || (pick.type === 'edit' && (pick.made || pick.history.length > 0)) ? 'what you have drawn' : '';
+  }
+  // Something else wants the map: may what is being drawn there for a new marker go? Only asks. (About a step of the marker in the editor the editor asks, by its name.)
+  const askStop = () => !(pick && pick.fresh && pickHasWork()) || confirm(`You are still drawing a new ${pick.fresh} on the map. Stop and lose ${pickHasWork()}?`);
+  // He stops it himself, but not with Cancel: Escape, Android's Back, a button that opens the app again. False: he goes on.
+  function stopHere() {
+    const lost = pickHasWork();
+    if (lost && !confirm(`Stop here and lose ${lost}?`)) return false;
+    cancelPick(); return true;
+  }
   function onMapClick(e) {
     if (!pick) return;
-    if (pick.type === 'point') { const cb = pick.cb; pick.onCancel = null; cancelPick(); cb(e.latlng); }
+    if (pick.type === 'point') pointPicked(e.latlng);
     else if (pick.type === 'shape') { pick.points.push([e.latlng.lat, e.latlng.lng]); redrawTemp(); }
     else if (pick.type === 'move') { pick.layer.setLatLng(e.latlng); const b = $('map-banner').querySelector('.coord-box'); if (b) b.value = `${+e.latlng.lat.toFixed(5)}, ${+e.latlng.lng.toFixed(5)}`; }
   }
@@ -847,10 +886,10 @@ window.MapView = (() => {
   // Nothing on the map moves by accident: corners and pins only become draggable inside one of these modes,
   // and the change reaches the editor only on Done (Cancel throws it away; Save in the editor keeps it).
   const editColor = () => (App.isEink() ? '#000' : '#ffb84f');
-  function editShape(kind, initial, cb, opts = {}) { // (opts.no: this goes on with the step of that number)
+  function editShape(kind, initial, cb, opts = {}) { // (opts.no: this goes on with the step of that number; opts.fresh: a new marker opens with it)
     cancelPick();
     const points = (initial || []).map(p => [+p[0], +p[1]]);
-    pick = { no: opts.no || ++pickNo, made: !!opts.no, type: 'edit', kind, cb, points, rough: new Set(opts.rough || []), history: [], selected: null, text: opts.text || '' };
+    pick = { no: opts.no || ++pickNo, made: !!opts.no, type: 'edit', kind, cb, points, rough: new Set(opts.rough || []), history: [], selected: null, text: opts.text || '', fresh: opts.fresh };
     pick.layer = (kind === 'area' ? L.polygon : L.polyline)(points, { color: editColor(), weight: 3, fillOpacity: 0.12, interactive: false }).addTo(map);
     pick.verts = L.layerGroup().addTo(map);
     map.doubleClickZoom.disable();
@@ -934,6 +973,7 @@ window.MapView = (() => {
     pick.selected = null; redrawEdit(); editBanner();
   }
   function finishEdit() {
+    if (!mayFinish()) return;
     const st = pick, cb = st.cb;
     const coords = st.points.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]);
     const edges = st.kind === 'area' ? coords.length : coords.length - 1;
@@ -960,25 +1000,25 @@ window.MapView = (() => {
   function defaultMoveDate() { return ignoreTime ? '' : Dates.iso(t); }
   function defaultCategory(kind) { return Store.categories().find(c => (c.defaultKind || 'pin') === kind)?.id || Store.categories()[0]?.id || null; }
   function addPin() {
+    if (!Editor.mayStart('place a new point')) return;
     App.showTab('map');
     pickPoint(ll => {
       Editor.openNew({ name: 'New marker', kind: 'pin', categoryId: defaultCategory('pin'),
         facts: [{ typeId: 'ft_located', date: defaultMoveDate(), where: { kind: 'point', lat: +ll.lat.toFixed(5), lng: +ll.lng.toFixed(5) } }] });
-    }, 'Click on the map where the new point should be');
+    }, 'Click on the map where the new point should be', null, 'point');
   }
   function addShape(kind) {
+    const what = kind === 'area' ? 'area' : 'route';
+    if (!Editor.mayStart(`draw a new ${what}`)) return;
     App.showTab('map');
     drawShape(kind, [], coords => {
       Editor.openNew({ name: kind === 'area' ? 'New area' : 'New route', kind, categoryId: defaultCategory(kind),
         facts: [{ typeId: kind === 'area' ? 'ft_border' : 'ft_located', date: defaultMoveDate(), where: { kind: kind === 'area' ? 'area' : 'route', coords: coords.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]) } }] });
-    });
+    }, what);
   }
 
   return { init, show, getState, setState, refresh, locate, showPosition, setTime, time, pickPoint, drawShape, editShape, movePoint, cancelPick, fitAll, goToBounds, showVertexNumbers, hideVertexNumbers, isPicking: () => !!pick, stepNo: () => (pick ? pick.no : 0),
-    // what Cancel would throw away, in words, or '' (Android's Back and the editor ask before they do): a drawing, an
-    // outline that was changed or that Fill or Trace just made, a pin that is not where it was
-    pickHasWork: () => (!pick ? '' : pick.type === 'move' ? (pick.layer.getLatLng().equals(pick.from) ? '' : "the pin's new place")
-      : (pick.type === 'shape' && pick.points.length > 0 && String(pick.points) !== pick.began) || (pick.type === 'edit' && (pick.made || pick.history.length > 0)) ? 'what you have drawn' : ''),
+    pickHasWork, askStop, stopHere, wayBack,
     // close the information bubble if one is open (its box lingers on the page while it fades, so the page is not asked)
     closeBubble: () => { const p = map && map._popup; if (!p || !map.hasLayer(p)) return false; map.closePopup(); return true; },
     leaflet: () => map };

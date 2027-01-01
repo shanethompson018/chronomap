@@ -31,7 +31,7 @@ window.Room = (() => {
     drawn = now;
     const exp = () => h('button', { class: 'small primary', onclick: () => DataTab.exportFile(true) }, '⬇ Export');
     const what = () => h('button', { class: 'small', onclick: explain }, 'What can I do?');
-    const again = () => h('button', { class: 'small primary', onclick: () => location.reload() }, 'Open again');
+    const again = () => h('button', { class: 'small primary', onclick: () => App.openAgain() }, 'Open again');
     const ok = () => h('button', { class: 'small', onclick: Store.noticeSeen }, 'OK');
     const lies = aside ? ' What could not be read is kept: see Library → Backup.' : ''; // (31.13)
     const go = part => { Editor.park(); App.showTab('data'); DataTab.show(part); }; // (on the tablet the marker editor fills the screen: it steps aside, with the work kept)

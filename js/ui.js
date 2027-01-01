@@ -481,7 +481,7 @@ window.UI = (() => {
     input.addEventListener('focus', () => { input.select(); render(); });
     input.addEventListener('input', render);
     input.addEventListener('blur', () => { setTimeout(() => list.classList.add('hidden'), 120); setLabel(); });
-    input.addEventListener('keydown', e => { if (e.key === 'Escape') input.blur(); if (e.key === 'Enter') { const first = list.querySelector('.mselect-item'); if (first) first.dispatchEvent(new MouseEvent('mousedown')); } });
+    input.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!list.classList.contains('hidden')) e.stopPropagation(); input.blur(); } if (e.key === 'Enter') { const first = list.querySelector('.mselect-item'); if (first) first.dispatchEvent(new MouseEvent('mousedown')); } });
     clear.addEventListener('click', () => { selected = null; setLabel(); onChange && onChange(null); });
     wrap.getValue = () => selected;
     wrap.setValue = id => { selected = id; setLabel(); };
@@ -501,7 +501,9 @@ window.UI = (() => {
     const overlay = h('div', { class: 'modal-overlay' + (side ? ' side-modal' : '') }); // side: no backdrop, the map stays usable
     const close = () => { if (!overlay.isConnected) return; overlay.remove(); document.removeEventListener('keydown', onKey); const k = modals.indexOf(rec); if (k >= 0) modals.splice(k, 1); onClose && onClose(); };
     const rec = { close, overlay, side: !!side, title: typeof title === 'string' ? title : '' };
-    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    // One press of Escape closes one: the newest in front, then a panel at the side, but none that the full-screen editor hides (31.16)
+    const next = () => topModal(false) || (document.body.classList.contains('editing') ? null : topModal(true));
+    const onKey = e => { if (e.key !== 'Escape' || e.repeat || next() !== rec) return; e.stopImmediatePropagation(); close(); };
     const box = h('div', { class: 'modal', style: width ? { width: /px$/.test(width) ? `calc(${width} * var(--fs))` : width } : null }, // dialogs grow with the Size setting
       h('div', { class: 'modal-head' }, h('h2', {}, title), h('button', { class: 'icon-btn', title: 'Close', onclick: close }, '✕')),
       h('div', { class: 'modal-body' }, body));

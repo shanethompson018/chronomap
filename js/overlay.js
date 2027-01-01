@@ -142,7 +142,7 @@ window.Overlay = (() => {
 
   // A control point is one spot clicked twice: first on the picture, then where it really is on the map.
   function addControlPoint() {
-    if (!img) return;
+    if (!img || !Editor.mayTakeMap()) return;
     App.showTab('map');
     MapView.pickPoint(ll1 => {
       const uv = toImage(ll1);
@@ -281,9 +281,10 @@ window.Overlay = (() => {
 
   function toCoords(pxPts) { return pxPts.map(p => { const l = toLatLng(p[0], p[1]); return [+l.lat.toFixed(5), +l.lng.toFixed(5)]; }); }
 
-  // Fill: click inside a tinted region of the picture → its outline, opened in the edit mode.
-  function fill(cb) {
+  // Fill: click inside a tinted region of the picture → its outline, opened in the edit mode. (`fresh`: for a new marker, 31.16; the marker editor has asked by itself)
+  function fill(cb, fresh) {
     if (!isActive()) { UI.toast('Choose a picture overlay first (Overlay button in the Map sidebar)', 'error'); return; }
+    if (fresh && !Editor.mayStart('draw a new area from the picture')) return;
     App.showTab('map');
     MapView.pickPoint(async ll => {
       const uv = toImage(ll); if (!uv) return;
@@ -294,13 +295,14 @@ window.Overlay = (() => {
       if (res.count < 30) { UI.toast('Only a few pixels match there: raise the tolerance a little', 'error'); return; }
       const contour = rdp(boundary(res.mask, px.width, px.height, res.start, res.count), 1.2);
       if (contour.length < 3) { UI.toast('No region found there', 'error'); return; }
-      MapView.editShape('area', toCoords(contour), cb, { no, text: `Filled from the picture (${contour.length} corners): drag what is off, delete strays, Simplify, then Done` });
+      MapView.editShape('area', toCoords(contour), cb, { no, fresh: fresh && 'area', text: `Filled from the picture (${contour.length} corners): drag what is off, delete strays, Simplify, then Done` });
     }, 'Click inside the region on the picture');
     const no = MapView.stepNo(); // the outline goes on with this step
   }
   // Trace: click a drawn line on the picture → follow it as far as its colour continues.
-  function trace(cb) {
+  function trace(cb, fresh) {
     if (!isActive()) { UI.toast('Choose a picture overlay first (Overlay button in the Map sidebar)', 'error'); return; }
+    if (fresh && !Editor.mayStart('draw a new route or area from the picture')) return;
     App.showTab('map');
     MapView.pickPoint(async ll => {
       const uv = toImage(ll); if (!uv) return;
@@ -319,7 +321,7 @@ window.Overlay = (() => {
       const pts = rdp(w.path.map(p => [p[0] + x0 - 1, p[1] + y0 - 1]), 1.5);
       const kind = w.closed ? 'area' : 'path';
       if (w.closed) pts.pop();
-      MapView.editShape(kind, toCoords(pts), (coords, rough) => cb(coords, rough, kind), { no, text: `Traced from the picture (${pts.length} corners${w.closed ? ', closed' : ''}): drag what is off, delete strays, Simplify, then Done` });
+      MapView.editShape(kind, toCoords(pts), (coords, rough) => cb(coords, rough, kind), { no, fresh: fresh && (kind === 'area' ? 'area' : 'route'), text: `Traced from the picture (${pts.length} corners${w.closed ? ', closed' : ''}): drag what is off, delete strays, Simplify, then Done` });
     }, 'Click on the line you want to follow');
     const no = MapView.stepNo();
   }
@@ -385,8 +387,8 @@ window.Overlay = (() => {
     tol.addEventListener('input', () => { tolerance = +tol.value; tolLbl.textContent = String(tolerance); });
     body.append(h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, h('span', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))' } }, 'Colour tolerance'), tol, tolLbl));
     body.append(h('div', { class: 'row', style: { marginTop: '6px', flexWrap: 'wrap' } },
-      h('button', { class: 'small', title: 'Click inside a tinted region of the picture; its outline becomes a new area marker', onclick: () => fill((coords, rough) => newMarkerFrom(coords, rough, 'area')) }, '⬚ Fill region → new area'),
-      h('button', { class: 'small', title: 'Click a drawn line on the picture; the app follows it as far as its colour continues', onclick: () => trace((coords, rough, kind) => newMarkerFrom(coords, rough, kind)) }, '〰 Trace line → new route / area')));
+      h('button', { class: 'small', title: 'Click inside a tinted region of the picture; its outline becomes a new area marker', onclick: () => fill((coords, rough) => newMarkerFrom(coords, rough, 'area'), true) }, '⬚ Fill region → new area'),
+      h('button', { class: 'small', title: 'Click a drawn line on the picture; the app follows it as far as its colour continues', onclick: () => trace((coords, rough, kind) => newMarkerFrom(coords, rough, kind), true) }, '〰 Trace line → new route / area')));
     body.append(h('p', { class: 'muted', style: { fontSize: 'calc(12px * var(--fs))', marginTop: '6px' } }, 'To fill or trace into an existing marker, open it and use the same buttons beside its fact\'s "where". Low tolerance keeps to one tint; raise it if the fill stops short, lower it if it floods the whole page.'));
   }
 

@@ -122,31 +122,45 @@ window.Editor = (() => {
     if (!open) parked = false;
     drawer.classList.toggle('parked', open && parked);
     document.body.classList.toggle('editing', open && !parked && full());
-    const showPill = open && parked && !MapView.isPicking(); // while picking, the yellow bar is the way back
-    pill.classList.toggle('hidden', !showPill);
-    if (showPill) pill.textContent = `✏️ Back to editing ${draft.name || 'the marker'}`;
+    // The way back, unless the form comes back by itself when its own step on the map ends. While a new marker is being drawn it is in
+    // the yellow bar, which lies where this button would be, and the button is only there on the other tabs (31.16).
+    const back = open && parked && !(stepOn() && MapView.isPicking()) ? `✏️ Back to editing ${draft.name || 'the marker'}` : '';
+    pill.classList.toggle('hidden', !back); pill.classList.toggle('in-bar', MapView.isPicking());
+    if (back) pill.textContent = back;
+    MapView.wayBack(back, () => unpark());
     persistSoon(); // opened, parked or closed: the kept copy follows
   }
   // Hide the editor with the work kept, to use or look at the map or another tab.
-  function park() { if (!draft || !full()) return; clearTimeout(unparkTimer); parked = true; syncView(); } // a side drawer never needs to step aside
+  let scrolled = 0; // how far down he was in it: a form that is built anew while it is hidden (a sync, a step that ends) would come back at its top (31.16)
+  function park() { // a side drawer never needs to step aside
+    if (!draft || !full()) return;
+    clearTimeout(unparkTimer);
+    if (!parked) scrolled = drawer.querySelector('.drawer-body')?.scrollTop || 0;
+    parked = true; syncView();
+  }
   // Bring it back; "soon" waits a moment so that one map step handing over to the next does not flash the editor.
   function unpark(soon) {
     if (!draft || !parked) return;
     clearTimeout(unparkTimer);
-    const go = () => { if (MapView.isPicking()) return; parked = false; syncView(); };
+    const go = () => {
+      if (!parked || (stepOn() && MapView.isPicking())) return; // (only its own step keeps it away: a drawing for a new marker waits behind it, 31.16)
+      parked = false; syncView();
+      const b = drawer.querySelector('.drawer-body'); if (b) b.scrollTop = scrolled;
+    };
     if (soon) unparkTimer = setTimeout(go, 80); else go();
   }
+  // The layout has changed (App.fitLayout): a drawer beside the tab on a PC, else the whole screen.
+  function fit() { if (!drawer) return; if (parked && !full()) unpark(); else syncView(); }
   function peekMap() { App.showTab('map'); park(); }
 
   function init() {
     drawer = document.getElementById('drawer');
     pill = document.getElementById('editor-pill');
-    pill.addEventListener('click', () => { if (MapView.isPicking()) MapView.cancelPick(); unpark(); });
+    pill.addEventListener('click', () => unpark());
     new MutationObserver(syncView).observe(drawer, { attributes: true, attributeFilter: ['class'] });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistDraft(); });
     window.addEventListener('pagehide', persistDraft);
     document.addEventListener('chrono-room', () => { if (unstored && Store.room().kept !== 'window') persistDraft(); }); // room after all: it is stored by now
-    window.addEventListener('resize', () => { if (parked && !full()) unpark(); else syncView(); }); // the window grew into a PC layout
     // on a touch screen the box being typed in stays in view above the on-screen keyboard
     const keepInView = el => { if (el && drawer.contains(el) && el.matches('input, textarea, select') && touch()) el.scrollIntoView({ block: 'center' }); };
     drawer.addEventListener('focusin', e => { const el = e.target; setTimeout(() => { if (document.activeElement === el) keepInView(el); }, 350); });
@@ -194,8 +208,9 @@ window.Editor = (() => {
   }
   // A step that ends by writing into a fact it knows by its number in the list: a place or an outline on the map, the
   // edges dialog, any dialog over the whole page. The numbers may not shift under it. (The picture overlay's dialog
-  // at the side stays open while he works in the form, and holds no numbers.)
-  const onMap = () => MapView.isPicking() || !!document.querySelector('.ed-edges');
+  // at the side stays open while he works in the form, and holds no numbers. A drawing for a new marker has nothing to
+  // do with this one: if Save waited for it, and its Finish for Save, he could do neither. 31.16)
+  const onMap = () => stepOn() || !!document.querySelector('.ed-edges');
   const midStep = () => onMap() || !!document.querySelector('.modal-overlay:not(.side-modal)');
   // What a sync brought waits for a step on the map to end, and then a time gap saved during that step waits with it:
   // the two can only come in together. (Without a sync a time gap shows at once; it moves no fact up or down.)
@@ -348,20 +363,27 @@ window.Editor = (() => {
     };
   }
   function onTheMap(start, doing = 'drawing') {
-    if (!mayEndStep()) return;
+    if (!mayTakeMap()) return;
     App.showTab('map'); start();
     const no = MapView.stepNo();
     step = { on: () => !!no && MapView.stepNo() === no, work: MapView.pickHasWork, doing, end: MapView.cancelPick };
+    syncView(); // (the yellow bar came before this was known to be a step of the form's own, which needs no way back)
   }
+  // (The picture can have been taken off the map since the form was built. Then that is what he is told, and nothing on the map ends.)
+  const onPicture = start => (Overlay.isActive() ? onTheMap(start) : start());
   const stepOn = () => !!step && step.on();
   function endStep() { const s = step; step = null; if (s && s.on()) s.end(); }
-  function mayEndStep() {
-    if (stepOn() && step.work() && !confirm(`You are still ${step.doing} for "${draft && draft.name || 'the marker being edited'}" on the map. Stop and lose ${step.work()}?`)) return false;
-    endStep(); return true;
-  }
+  const nameHere = () => draft && draft.name || 'the marker being edited';
+  // These three only ask (true: go on), so that what needs two answers touches nothing before it has both.
+  const askStep = () => !(stepOn() && step.work()) || confirm(`You are still ${step.doing} for "${nameHere()}" on the map. Stop and lose ${step.work()}?`);
+  const askMap = () => askStep() && MapView.askStop(); // (what is being drawn for a new marker is no step of the editor: MapView asks about that)
+  const askDiscard = (then = '', keep = '') => confirm(`"${draft.name || 'The marker being edited'}" ${isNew ? 'is not saved yet. Discard it' : 'has unsaved changes. Discard them'}${then}?${keep}`);
+  function mayEndStep() { if (!askStep()) return false; endStep(); return true; }
+  // The map is wanted for something else, by the form or by another tool of the map: whatever is being drawn there ends (31.16).
+  function mayTakeMap() { if (!askMap()) return false; endStep(); MapView.cancelPick(); return true; }
   // What an import would lose here, in words (31.8); '' when nothing. (An import closes the editor: see Store.subscribe.)
   function unsaved() {
-    const name = `"${draft && draft.name || 'the marker being edited'}"`;
+    const name = `"${nameHere()}"`;
     return isDirty() ? `the unsaved changes to ${name}` : stepOn() && step.work() ? `${step.work()} for ${name} on the map` : '';
   }
   // The editor is closed, whatever closed it.
@@ -369,18 +391,39 @@ window.Editor = (() => {
 
   // Opening a marker while another has unsaved changes asks first (the editor may be parked out of sight).
   function mayReplace() {
-    if (!draft || !isDirty()) return mayEndStep();
-    if (!confirm(`"${draft.name || 'The marker being edited'}" has unsaved changes. Discard them?`)) return false;
+    if (!(isDirty() ? askDiscard() : askStep())) return false;
     endStep(); return true;
   }
   const stay = () => { if (stepOn()) App.showTab('map'); else unpark(); }; // after a "no": back to what he was at
+  // A point, an area or a route for a new marker opens here when it is finished, in place of what is open now. When he was asked about
+  // unsaved changes only then, a "no" cost him the whole drawing. So every tool asks before he begins (`mayStart`), and MapView once
+  // more at the end, in case he has typed something since (`mayOpen`). False: he said no, and all is as it was (31.16).
+  // `what`: what he wants to do with the new marker. ("Change border here" starts at a marker that is there, and has none.)
+  function mayStart(what) {
+    const lost = isDirty();
+    if (!askMap() || (lost && !mayDrop(what, `${isNew ? 'it' : 'them'}, so that you can save "${nameHere()}" first.`))) return false;
+    endStep(); MapView.cancelPick();
+    if (lost) cancel(true); // (a marker without unsaved changes stays open beside the map until the other one takes its place)
+    return true;
+  }
+  // `again`: how he ends the step once more after a "no"; `drawn`: whether there is a drawing that is kept. The step is left to MapView.
+  function mayOpen(what, again, drawn) {
+    const lost = isDirty();
+    if (!(lost ? mayDrop(what, `${drawn ? 'both' : isNew ? 'it' : 'them'}: save "${nameHere()}" first, then ${again}.`) : askStep())) return false;
+    endStep();
+    if (lost) cancel(true);
+    return true;
+  }
+  function mayDrop(what, kept) {
+    if (what ? askDiscard(` and ${what}`, `\n\nCancel keeps ${kept}`) : askDiscard()) return true;
+    stay(); return false;
+  }
   // slot: a date to go to (from the conflicts panel): its fact is opened and its date box marked
   function open(markerId, slot) {
     const m = Store.marker(markerId); if (!m) return;
     if (draft && !isNew && id === markerId) { unpark(); showSlot(slot); return; } // already being edited: just show it
     if (!mayReplace()) { stay(); return; }
     clearTimeout(unparkTimer); parked = false;
-    discardNew();
     id = markerId; isNew = false;
     draft = copyOf(m); setBase(m); news = null; newEdit();
     openFacts = new Set(); flagSlot = null;
@@ -403,25 +446,23 @@ window.Editor = (() => {
   function openNew(data = {}) {
     if (!mayReplace()) { stay(); return; }
     clearTimeout(unparkTimer); parked = false;
-    discardNew();
     draft = tidy(Object.assign(blankMarker(), JSON.parse(JSON.stringify(data))));
     draft.facts.forEach(f => { f.id = f.id || Store.uid(); });
     openFacts = new Set(draft.facts.map(f => f.id));
     id = draft.id; isNew = true;
     setBase(null); news = null; newEdit();
     applyCategoryFields();
-    savedSnapshot = snapshot();
+    // An outline that he has drawn counts as unsaved at once: Close asks, and it is kept if the app is closed (31.16).
+    savedSnapshot = draft.facts.some(f => f.where && f.where.coords && f.where.coords.length) ? '' : snapshot();
     safeRender();
     drawer.classList.remove('hidden');
     syncView();
     const name = drawer.querySelector('[data-bind="name"]');
     if (name) { name.focus(); name.select(); }
   }
-  function discardNew() { if (draft && isNew && !Store.marker(id)) Store.deleteMarker(id); } // (what mentions it; a marker that is stored is never "new")
   function isOpen() { return !!draft; }
   function cancel(force = false) {
     if (!force && !(isDirty() ? confirm(isNew ? 'Close without saving this new marker?' : 'Close without saving your changes?') : mayEndStep())) return;
-    discardNew();
     leave(); drawer.innerHTML = '';
   }
   function save() {
@@ -821,8 +862,8 @@ window.Editor = (() => {
         has ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Drag, add or delete corners and simplify; nothing changes until you press Done', onclick: () => startEdit(i, 'coords') }, w.kind === 'area' ? '✥ Edit border' : '✥ Edit route')) : null,
         h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: has ? 'Throw the outline away and click a new one' : 'Click the corners on the map', onclick: () => onTheMap(() => MapView.drawShape(w.kind === 'area' ? 'area' : 'path', [], toFact(i, (x, coords) => { x.where = Object.assign({}, x.where, { kind: w.kind, coords: coords.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]), rough: [] }); }))) }, has ? '↺ Redraw' : '✏️ Draw on map')),
         earlier ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: `Copy the outline of ${earlier.said} into this fact and open it, so only the corners that moved need dragging. That border stays as it was.`, onclick: () => startFromBorder(i, earlier.k) }, '⧉ Start from the border before this date')) : null,
-        window.Overlay && Overlay.isActive() ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Click inside a tinted region of the overlaid picture; its outline becomes this shape', onclick: () => onTheMap(() => Overlay.fill(fromPicture)) }, '⬚ Fill from picture')) : null,
-        window.Overlay && Overlay.isActive() ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Click a drawn line on the overlaid picture; the app follows it', onclick: () => onTheMap(() => Overlay.trace(fromPicture)) }, '〰 Trace from picture')) : null,
+        window.Overlay && Overlay.isActive() ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Click inside a tinted region of the overlaid picture; its outline becomes this shape', onclick: () => onPicture(() => Overlay.fill(fromPicture)) }, '⬚ Fill from picture')) : null,
+        window.Overlay && Overlay.isActive() ? h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', title: 'Click a drawn line on the overlaid picture; the app follows it', onclick: () => onPicture(() => Overlay.trace(fromPicture)) }, '〰 Trace from picture')) : null,
         h('div', { class: 'narrow' }, h('button', { type: 'button', class: 'small', disabled: !(w.coords && w.coords.length), title: 'Move the map to this shape', onclick: () => { peekMap(); MapView.showPosition({ coords: w.coords }, w.kind === 'area' ? 'area' : 'path'); } }, '🎯')));
     } else if (w && w.kind === 'marker') {
       parts.push(UI.markerSelect({ value: w.markerId, exclude: [id], placeholder: 'which marker (an area, a town, an event)…', onChange: v => { draft.facts[i].where = { kind: 'marker', markerId: v }; } }));
@@ -879,7 +920,7 @@ window.Editor = (() => {
     return best && { k: best.k, said: best.date ? `the border of ${Dates.formatInput(best.date)}` : 'the earlier border' };
   }
   function startFromBorder(i, k) {
-    const src = draft.facts[k]; if (!src || !src.where || !mayEndStep()) return;
+    const src = draft.facts[k]; if (!src || !src.where || !mayTakeMap()) return;
     draft.facts[i].where = JSON.parse(JSON.stringify(src.where)); // the outline, its rough edges and its extent; the earlier fact keeps its own
     render();
     UI.toast('Border copied: drag the corners that moved, press Done, then Save');
@@ -893,9 +934,8 @@ window.Editor = (() => {
     if (tt == null) { UI.toast('Untick "Show all times" and move the slider to the date of the new border first', 'error'); return; }
     const mv = Store.positionAt(m, tt);
     if (!mv || !(mv.coords && mv.coords.length)) { UI.toast('No border is in force at this date', 'error'); return; }
-    if (!mayEndStep()) return; // (this marker can be open already, with a drawing for it)
+    if (!(draft && !isNew && id === markerId ? mayTakeMap() : mayStart())) return; // (it can be open already, with a drawing for it)
     open(markerId);
-    if (!draft || id !== markerId) return; // he kept the marker he was at
     let i = draft.facts.findIndex(f => f.id === mv.id);
     const src = i >= 0 ? draft.facts[i] : null;
     if (!src || Dates.toDays(src.date) !== tt) {
@@ -1199,5 +1239,5 @@ window.Editor = (() => {
     return out;
   }
 
-  return { init, open, openNew, cancel, isOpen, unsaved, isParked: () => !!draft && parked, changeBorderHere, park, unpark, resume };
+  return { init, open, openNew, mayStart, mayOpen, mayTakeMap, fit, cancel, isOpen, unsaved, isParked: () => !!draft && parked, changeBorderHere, park, unpark, resume };
 })();

@@ -20,6 +20,7 @@ window.App = (() => {
     if (meta) meta.content = eink ? '#ffffff' : '#15181e';
   }
   function toggleEink() {
+    if (!MapView.stopHere()) return; // (31.16: the page opens again, and what is being drawn on the map would be gone)
     const on = !eink;
     const s = Store.settings();
     if (on && s.basemap !== 'light' && s.basemap !== 'none') { Store.setSetting('basemapBeforeEink', s.basemap); Store.setSetting('basemap', 'light'); }
@@ -40,12 +41,14 @@ window.App = (() => {
     document.body.classList.toggle('compact', compact);
     // the marker editor: a side drawer on a PC (wide, mouse, E-ink mode off), a full-screen view on a tablet
     let coarse = false; try { coarse = window.matchMedia('(pointer: coarse)').matches; } catch (e) { /* ignore */ }
-    document.body.classList.toggle('ed-side', !compact && !eink && !coarse);
+    const side = !compact && !eink && !coarse, was = document.body.classList.contains('ed-side');
+    document.body.classList.toggle('ed-side', side);
     // --bar-h: the notice about a full storage, above the top bar (0 when it is not there); --top-h: down to the end of the top bar
     const top = document.querySelector('.topbar'), notice = document.getElementById('room-bar'), barH = notice ? notice.offsetHeight : 0;
     document.documentElement.style.setProperty('--bar-h', barH + 'px');
     if (top) document.documentElement.style.setProperty('--top-h', barH + top.offsetHeight + 'px');
     fitDrawer();
+    if (side !== was && window.Editor) Editor.fit(); // (once the class is right: it looks at that, 31.16)
   }
   // On a PC the editor is a drawer down the right-hand side. It ends above the map's time bar (when the Map tab
   // is showing), so the whole slider can be reached while the editor is open. CSS: --ed-bottom on .drawer.
@@ -160,15 +163,11 @@ window.App = (() => {
   function back() {
     let m = UI.topModal(false);
     if (m) { m.close(); return `closed the dialog${m.title ? ` "${m.title}"` : ''}`; }
-    if (MapView.isPicking()) {
-      const lost = MapView.pickHasWork();
-      if (lost && !confirm(`Stop here and lose ${lost}?`)) return 'kept the drawing on the map';
-      MapView.cancelPick(); return 'stopped placing on the map';
-    }
+    const closeEditor = () => { Editor.cancel(); return Editor.isOpen() ? 'kept the marker editor open (unsaved changes)' : 'closed the marker editor'; };
+    if (Editor.isOpen() && !Editor.isParked() && document.body.classList.contains('editing')) return closeEditor(); // the full-screen editor covers the rest: the panels of the map, and a drawing for a new marker that waits behind it (31.16)
+    if (MapView.isPicking()) return MapView.stopHere() ? 'stopped placing on the map' : 'kept the drawing on the map';
     m = UI.topModal(true);
     if (m) { m.close(); return `closed the panel${m.title ? ` "${m.title}"` : ''}`; }
-    const closeEditor = () => { Editor.cancel(); return Editor.isOpen() ? 'kept the marker editor open (unsaved changes)' : 'closed the marker editor'; };
-    if (Editor.isOpen() && !Editor.isParked() && document.body.classList.contains('editing')) return closeEditor(); // the full-screen editor covers the rest
     if (current === 'map' && MapView.closeBubble()) return 'closed the information bubble';
     if (Editor.isOpen()) { if (Editor.isParked()) { Editor.unpark(); return 'went back to the marker editor'; } return closeEditor(); }
     UI.toast('Nothing is open to go back from. Press Home to leave Chrono Map.');
@@ -297,10 +296,9 @@ window.App = (() => {
     labelTables();
     registerServiceWorker();
     initBack();
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { if (MapView.isPicking()) MapView.cancelPick(); }
-    });
   }
+  // The buttons "Reload" and "Open again": what is being drawn on the map would be gone, so he is asked first (31.16).
+  function openAgain() { if (!window.MapView || MapView.stopHere()) location.reload(); }
 
   // Installable app: the service worker caches the app files so it opens offline and from the home screen.
   // Browsers only allow this over https or localhost, so it is skipped when opened as a file.
@@ -327,7 +325,7 @@ window.App = (() => {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloading || !hadWorker) return;
       if (!isBusy()) { reloading = true; Log.add('reload', 'a new version of the app was installed'); location.reload(); }
-      else { const t = UI.h('div', { class: 'toast' }, 'A new version of Chrono Map is ready. ', UI.h('button', { class: 'small', onclick: () => location.reload() }, 'Reload')); document.getElementById('toast-host').append(t); }
+      else { const t = UI.h('div', { class: 'toast' }, 'A new version of Chrono Map is ready. ', UI.h('button', { class: 'small', onclick: openAgain }, 'Reload')); document.getElementById('toast-host').append(t); }
     });
     navigator.serviceWorker.register('sw.js').then(reg => {
       reg.update().catch(() => {}); // check for a new release on every open
@@ -336,14 +334,14 @@ window.App = (() => {
         if (!nw) return;
         nw.addEventListener('statechange', () => {
           if (nw.state === 'installed' && navigator.serviceWorker.controller && !reloading) {
-            if (isBusy()) { const t = UI.h('div', { class: 'toast' }, 'A new version of Chrono Map is ready. ', UI.h('button', { class: 'small', onclick: () => location.reload() }, 'Reload')); document.getElementById('toast-host').append(t); }
+            if (isBusy()) { const t = UI.h('div', { class: 'toast' }, 'A new version of Chrono Map is ready. ', UI.h('button', { class: 'small', onclick: openAgain }, 'Reload')); document.getElementById('toast-host').append(t); }
           }
         });
       });
     }).catch(e => console.warn('Service worker not registered', e));
   }
 
-  return { init, showTab, fitDrawer, fitLayout, currentTab, newMarker, isEink, backHTML, gotoMarker, back, size: getSize, isCompact: () => document.body.classList.contains('compact') };
+  return { init, showTab, fitDrawer, fitLayout, currentTab, newMarker, isEink, backHTML, gotoMarker, back, openAgain, size: getSize, isCompact: () => document.body.classList.contains('compact') };
 })();
 
 // (when the spare store has been looked into: 31.5; without store.js at once, so that `init` can say what is wrong)
