@@ -163,15 +163,24 @@ The Google side lives in a Google Cloud project owned by the same account; its c
   tablet, New marker and Edit open a full-screen view. When a step needs
   the map (Place on map, Move pin, Draw, Edit border, the 🎯 buttons) the editor steps aside with your
   work kept and returns by itself when the step ends. **Minimise** does the same by hand, and a
-  *Back to editing* button brings you back. The box you are typing in stays above the keyboard.
+  *Back to editing* button brings you back. (On the map, while you are drawing a new marker, that button is in
+  the yellow bar.) The box you are typing in stays above the keyboard.
 * **What you draw goes to the marker and the fact you started it from**, whatever you do in between. If you open
-  another marker, or close the editor, while you are still drawing or moving a pin, the app asks first.
+  another marker, close the editor or press another drawing button while you are still drawing or moving a pin, the
+  app asks first.
+* **A drawing is not lost without your yes.** If a marker has unsaved changes and you press + Area, + Route or
+  + Point, the app asks about them before you draw, so that you can save that marker first. If you change something
+  in a marker while you are drawing, it asks at Finish: Cancel keeps both, the changes and the drawing. Save the
+  marker, then press Finish again. A finished new area or route counts as unsaved until you save it; if the app is
+  closed before that, it is there again the next time. Two things still take a drawing away at once: Cancel and
+  Clear in the yellow bar. And one that is not finished is gone if the app is closed in the middle of it.
 * **Placing on top of what is there.** While you place a point, draw a route or an area, or move a pin
   or a corner, the pins, routes and areas already on the map let your click through, so the new one can
   go exactly where another already is. Their information bubbles open again when the step ends.
 * **Back stays inside the app (tablet).** Android's Back, by button or by swipe, closes whatever is open:
   a dialog, a step of placing or drawing on the map, a side panel, the marker editor, an information
-  bubble. It asks first where typing or a drawing would be lost. When the editor is minimised, Back
+  bubble. It asks first where typing or a drawing would be lost. (On the PC the Esc key closes a dialog or
+  ends a drawing in the same way.) When the editor is minimised, Back
   brings it back. With nothing open, Back does nothing and a short note says so; leave the app with Home
   or the task switcher. Before, Back left the app and Android closed it, so it started afresh next
   time. One gap: Back pressed before the screen has been touched at all after opening still leaves.
@@ -208,7 +217,8 @@ The Google side lives in a Google Cloud project owned by the same account; its c
 
 ### Map
 * **Time slider** at the bottom. Drag it, press ▶ to play, step by day/week/month/year/decade, or type a
-  date in the box (`1776-07-04`, `1776`, `44 BC`) and press Enter.
+  date in the box (`1776-07-04`, `1776`, `44 BC`) and press Enter. The date can also lie outside the time of
+  your markers; the slider stays there until you move it or open the app again.
 * **Show all times** ignores the slider and shows every marker at its latest location.
 * **Ties** draws dashed lines between tied markers that are both on the map right now.
 * Click a marker for its bubble (scrolls). The **Edit** button opens the editor; the other buttons
@@ -534,7 +544,7 @@ manuscripts have no ISBN and are typed by hand as before.
 
 Pins and outlines are never draggable on their own. Editing always starts from a button, happens in a
 clearly marked mode, and reaches the marker only when you press **Done** and then **Save**; **Cancel**
-(or Esc) throws the change away.
+throws the change away. (So does Esc, but it asks first.)
 
 * **Move pin** (beside a point fact's coordinates): the pin becomes a draggable handle; drag it or click
   the map, then Done.

@@ -633,9 +633,33 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   "Firm / rough edges". It ends by writing into one fact. Start it with `onTheMap(() => MapView.…(…, toFact(i, put)))`:
   `toFact` remembers the marker and the id of the fact, not its number, and says so when they are gone; `put` returns
   `false` when the fact has no place for it any more. `step` knows whether it still goes on, what would be lost (in
-  words), and how to end it. `mayEndStep()` asks and ends it; everything that takes the form away goes through
-  `mayReplace()` (which asks about unsaved changes first, then about the step) or `leave()`. After a "no": `stay()`.
+  words), and how to end it. Everything that takes the form away goes through `mayReplace()` (which asks about unsaved
+  changes, or else about the step) or `leave()`. After a "no": `stay()`.
   `unsaved()` puts the same into words for an import (31.8, js/data.js), which closes the editor by its `all` event.
+- **Who may have the map (31.16).** Either a step of the editor goes on there (`stepOn()`), or a drawing for a new marker
+  (`pick.fresh` in js/map.js), which is none of the editor's. `pickPoint`, `drawShape`, `editShape` and `movePoint` drop
+  whatever goes on there, without a question. So everything that starts a step asks first: `mayTakeMap()` when the form or
+  another tool needs the map (`onTheMap` does it), `mayStart(what)` when a new marker will come out of it (`what`: what he
+  wants to do) or another one opens with a step ("Change border here", without `what`). At the end of a step for a new
+  marker MapView calls `mayOpen(what, again, drawn)`, because he can have typed something meanwhile (`again`: how he ends the
+  step once more after a "no"; `drawn`: there is a drawing that is kept). After a yes both have closed what was unsaved.
+  `askStep`, `askMap` and `askDiscard` only ask. Where two answers are needed, both are asked for before anything ends:
+  otherwise a "no" to the second comes when what the first was about has gone.
+- **A drawing for a new marker does not hold up the form.** While it is on the map, Save works and changes from a sync
+  come in (`onMap` asks only for the editor's own step and the edges dialog). On the tablet the form can stand in front
+  of it: after a "no" at Finish the form comes to the front, with what he wants to save, and the drawing waits behind it.
+  So what closes things one by one has to take the form first: `App.back`, and `covered` in js/map.js for Escape.
+  Minimised meanwhile, it has its way back in the yellow bar (`syncView` hands it to `MapView.wayBack`), because the bar
+  lies where `#editor-pill` would be; on the other tabs it is the pill (class `in-bar`). A step of the form's own has no way
+  back: the form returns when that ends.
+- `park()` remembers how far down he was (`scrolled`) and `unpark()` puts it back: a hidden form answers 0, so `render()`, when a
+  sync comes in behind a drawing, would take him to the top (31.16).
+- A new marker that opens with an outline starts with an empty `savedSnapshot`, so it counts as unsaved from the start:
+  Close asks, and `persistDraft` keeps it. One that has only a point does not (31.16).
+- A new marker that he gives up leaves the data alone (31.16). It is only in the draft, and nothing stored can name it: ties and
+  time gaps are refused until it is saved, and `cleanReferences` in js/store.js takes out whatever names no marker. Until then
+  the editor called `Store.deleteMarker` for each one, and that commit moved the map's slider and wrote this window's data
+  over what another window had saved.
 - A border change from the earlier border, two ways into the same thing: `changeBorderHere(markerId)` (the
   button in an area's information; makes a new fact dated at the slider) and, on a fact with an empty area
   outline, `borderBefore(i)` / `startFromBorder(i, k)` (28.3). Both copy the whole `where` and call `startEdit`.
@@ -661,7 +685,9 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   while the Map tab shows (0 otherwise); called from `fitLayout`, `showTab`, the editor's `syncView` and a
   ResizeObserver on `.timebar` (which does not fire in the hidden test pane).
 - On the tablet the editor is a full-screen view: `Editor.park()` hides it with the work kept while the map is
-  needed, `unpark()` and the `#editor-pill` bring it back. Under `body.ed-side` (PC) `park()` does nothing.
+  needed, `unpark()` and the `#editor-pill` bring it back. Under `body.ed-side` (PC) `park()` does nothing. When
+  `App.fitLayout` changes that class it calls `Editor.fit()`: a listener of the editor's own for a changed window ran before
+  it, saw the old class, and left `body.editing` on beside a drawer (31.16).
 - Draft autosave: `chronomap.draft`, `persistDraft`, `Editor.resume()`. It holds the draft, its `base` (below) and
   the message bar, without `moves` and `mirrors`. Save clears it as soon as the save is safe (`Store.settled`). When
   nothing took the save (31.5) it stays, as the only copy, always with `isNew` (the marker may not be stored at all) and
@@ -777,8 +803,26 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   started still goes on. A step that goes on as another one keeps it: Fill and Trace (js/overlay.js) hand it to
   `editShape` as `opts.no`. Without that the editor takes the second half for somebody else's and does not ask.
   `pickHasWork` says in words what would be lost, or '': a drawing (an extent begins with a copy of the border: `began`),
-  an outline that was changed or that Fill or Trace just made (`made`), a pin that is not where it was (`from`). The
-  editor and Android's Back ask by it.
+  an outline that was changed or that Fill or Trace just made (`made`), a pin that is not where it was (`from`).
+- A step that will open a new marker says which: `pick.fresh` is 'point', 'area' or 'route' (31.16). Fill and Trace get
+  `true` for it from the picture's panel only, and hand it to `editShape` as `opts.fresh`. When such a step ends,
+  `mayFinish()` asks the editor (`Editor.mayOpen`) before anything of it is touched, so after a "no" it goes on;
+  `finishShape` works on the points of the step itself for the same reason. Three ways to end a step: `askStop()` only
+  asks, for another tool that wants the map; `stopHere()` asks and ends it, for what he does without looking at the banner
+  (Escape, Android's Back, the E-ink button, and "Reload" and "Open again" by `App.openAgain`); `cancelPick()` ends it
+  without a question (Cancel and Clear in the banner).
+- Escape (31.16) has one listener for the map, here, and none in js/app.js. It does nothing while a dialog or the full-screen
+  editor comes first (`covered`), and it stops the event, so that one press does one thing: a panel at the side stays for the
+  next press. A key held down (`e.repeat`) counts once. The dialogs listen for themselves (`UI.modal`), and only one of them
+  takes the press: the newest in front, then a panel at the side, but none that the full-screen editor hides. The search box
+  (`UI.markerSelect`) keeps the press for itself while its list is open.
+- **The slider's ends (31.16).** `own` is the time of his markers (`Store.timeRange()`), `range` what the slider spans: a typed
+  date makes it longer. `resetRange` runs at every commit. It leaves the slider alone where he has set it outside `own`, and
+  in any case while a step for a new marker goes on (`pick.fresh`), because that gets its date only at the end. (Not for a
+  step of the form: MapView hears of a change before the editor, so a step that the change ends would still be on, and the
+  slider would stay behind for good, over an empty map.) It goes to his first marker when other data take the place of these
+  (an `all` event that is no sync), and when the slider stood inside `own` and the new `own` no longer reaches it. A date
+  outside `own` is not taken up again when the app is opened (`setState`).
 - While `#map` has the class `picking` (`pickPoint`, `drawShape`) or `editing` (`editShape`, `movePoint`),
   the stylesheet gives every `.leaflet-interactive` `pointer-events: none`, except `.edit-vert` and `.edit-mid`
   (29.1). Without it a click on a pin never reaches the map (Leaflet markers do not pass clicks on) and a click
@@ -1027,9 +1071,10 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   (12 hours) through each tab's `getState` / `setState`.
 - `gotoMarker` / `backHTML`: the trail when a tied name is tapped in a marker's information.
 - Android's Back (11.7): `App.back()` closes the newest open thing and returns what it did in words; the order
-  is `UI.topModal(false)`, pick mode (`MapView.pickHasWork()` asks first), `UI.topModal(true)` (side panels),
-  the full-screen editor (`body.editing`), `MapView.closeBubble()`, then a parked editor (`Editor.isParked()`,
-  unpark) or the PC drawer. `UI.modal` keeps the open dialogs in `modals`; a new kind of overlay that is not a
+  is `UI.topModal(false)`, the full-screen editor (`body.editing`), a step on the map (`MapView.stopHere()` asks
+  first), `UI.topModal(true)` (side panels), `MapView.closeBubble()`, then a parked editor (`Editor.isParked()`,
+  unpark) or the PC drawer. (The editor before the step since 31.16: a drawing for a new marker can wait behind it.)
+  `UI.modal` keeps the open dialogs in `modals`; a new kind of overlay that is not a
   `UI.modal` must be added to `back()` or Back will pass it by. `initBack` (Android or a coarse pointer only)
   keeps `BACK_STEPS` history entries `{ cmBack: n }` under the page, topped up in capture-phase touch, click
   and key handlers and never from `popstate`: Chrome skips entries added without a touch, and does not count
@@ -1037,7 +1082,8 @@ the code disagree, the code is right, and the note should be corrected. Read onl
   call `App.back()` directly; for the entries, `resize_window` preset mobile (it sends an Android user agent),
   reload, dispatch a `pointerup`, then `history.back()`. The real button's skipping cannot be tested there.
 - Offline cache: skipped on localhost (see `tools/dev_server.py`); on the live site a new release reloads the
-  page by itself unless something is being edited, and never on the very first install.
+  page by itself unless something is being edited or drawn, and never on the very first install. A button that opens
+  the app again calls `App.openAgain()`, not `location.reload()`: that asks first when something is being drawn (31.16).
 
 ## js/isbn.js
 

@@ -20,7 +20,8 @@ cross items off as they land. We go through it one item at a time.
   (version 18:04); not checked on the Boox. **31.14 ("Clear everything" and "Load sample data" could take his types out of
   Google Drive) built 29 Dec 2026** (version 19:18); not checked on the Boox. Both devices must have opened the new version
   for it to hold. **31.15 (a data file in Google Drive that could not be read was written over) built 31 Dec 2026** (version
-  2026-12-31 13:52); not checked on the Boox. Both devices must have opened the new version for it to hold. The rest of the report
+  2026-12-31 13:52); not checked on the Boox. Both devices must have opened the new version for it to hold. **31.16 (a drawing on
+  the map could be lost without a question) built 31 Dec 2026** (version 2027-01-01 18:57); not checked on the Boox. The rest of the report
   waits for him; its own order is at the top of the report, and questions D1 to D7 need his answers.
 - **Section 11:** the Boox "crash" when switching apps. Five fixes are built. His log of 19 Dec shows no
   error and no memory trouble: the app is closed in the ordinary way soon after leaving the screen (Back,
@@ -2722,7 +2723,7 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
     not hold, also when he has it.
   * In 3 of 1,000 made-up sets of data the earliest and latest dates never settle: they go back and forth at every
     calculation. In nearly all of these sets limits contradict each other (compare 31.3).
-  * A drawing on the map can still be lost in two ways. With unsaved changes at another marker, + Area, all the corners,
+  * (Repaired in 31.16) A drawing on the map can still be lost in two ways. With unsaved changes at another marker, + Area, all the corners,
     Finish, and then "no" to "Discard them?" drops the drawing (A4 in the report). And another drawing tool, pressed on
     the map in the middle of a drawing, drops it without a question.
   * A marker that is open with unsaved changes while the other device deletes it is closed with a message, and the
@@ -3224,3 +3225,97 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
   * An image that is only in Google Drive, and whose record was only in the damaged file, goes to the bin with the button. If the
     other device still has the record, it brings the image back; if that device is lost, he can get the image out of the bin for
     30 days.
+
+- [x] **31.16 What he has drawn on the map is not lost without his yes.** (A4 in the report, and B8.)
+  **What is wrong.** Shown with made-up `T-` records, at PC size and at the size of the Boox:
+  * A marker has unsaved changes, and he draws a new area: + Area, all the corners, Finish. Only then comes "... has unsaved
+    changes. Discard them?". "No" keeps the changes and drops the drawing. The same with + Route, + Point, and "Fill region"
+    and "Trace line" in the picture panel, and also when he types in a marker only while he is drawing.
+  * Another tool, pressed in the middle of a drawing, drops it without a question: the three buttons at the left, those in the
+    picture panel, "Change border here", and on the PC every button of the form that needs the map.
+  * A finished new area or route (not in the report) stands in the form but does not count as unsaved as long as nothing is typed.
+    Close, the pencil at another marker, or + Area again drop it without a question. If the app is closed then, it is gone.
+  * Escape drops a drawing without a question, also when it was meant for a dialog in front of the map (B8). The E-ink button and
+    "Reload" open the app again, and the drawing is gone.
+
+  **31.16 as planned** ("Build all five", 31 Dec 2026):
+  1. **The question comes before he draws,** at + Point, + Area, + Route, "Fill region" and "Trace line": "“Edom” has unsaved
+     changes. Discard them and draw a new area?", and below it "Cancel keeps them, so that you can save “Edom” first."
+  2. **Finish never throws the drawing away.** If he has typed something in a marker meanwhile, he is asked at Finish: "“Edom” has
+     unsaved changes. Discard them and open the new area?", and below it "Cancel keeps both: save “Edom” first, then press
+     Finish again." After Cancel the drawing is still on the map.
+  3. **Another tool, pressed in the middle of a drawing, asks first:** "You are still drawing a new area on the map. Stop and lose
+     what you have drawn?"
+  4. **A finished new area or route counts as unsaved until he saves it.** Close asks "Close without saving this new marker?".
+     Elsewhere the question is "“New area” is not saved yet. Discard it?". If the app is closed before he saves, it is there
+     again the next time.
+  5. **Escape asks "Stop here and lose what you have drawn?",** as Back does on the tablet. If a dialog is open in front of the map,
+     Escape closes only that. The E-ink button and "Reload" ask the same, because they open the app again.
+  * What stays: Cancel and Clear in the yellow bar do at once what they say. A drawing that is not finished is still gone when the
+    app is closed in the middle of it. To keep it would be an item of its own.
+
+  **31.16 as built** (31 Dec 2026 and 1 Jan 2027). As planned, with these words. What had to be decided on the way:
+  * **The other tools have their own ending** in the same question: "... Discard them and place a new point?" (+ Point), "... and draw a
+    new area from the picture?" ("Fill region") and "... and draw a new route or area from the picture?" ("Trace line"). At the end
+    of these two it says "press Done again", as the button is called there. At + Point it says "Cancel keeps them: save “Edom”
+    first, then choose the place again", because one click is no drawing that could be kept.
+  * "is not saved yet. Discard it?" is what he reads for every new marker, not only for one he has drawn. A new marker with only
+    a point and nothing typed closes without a question, as before.
+  * For a drawing that belongs to the marker in the form, the words of 31.6 stay: "You are still drawing for “Edom” on the map. Stop
+    and lose what you have drawn?"
+  * Where both a drawing and unsaved changes would go, he is asked twice, about the drawing first. Nothing ends before he has
+    answered both, so after "Cancel" at the second question everything is as it was. The same now at "Change border here".
+  * After "Cancel" at Finish on the tablet the form comes to the front, because it holds what he wants to save, and the drawing
+    waits behind it. Save works there meanwhile (before, it said to finish the step on the map first), and what the other device
+    has changed comes in. Minimise, Close and Back lead to the map with the drawing.
+  * What is in front goes first: Back and Escape close a dialog, then the form where it fills the screen, and only after that they
+    ask about the drawing. One press of Escape does one thing: the picture's panel, or a list that is open in the form, goes
+    before or after the drawing, not with it.
+  * The buttons "Open again" (in the notices about the storage, and in Library → Sync) ask like "Reload".
+
+  **Tested** with made-up `T-` records in a real Chrome, away from his data and from the live site:
+  * **Every way to begin, end and leave a drawing,** at PC size and at the size of the Boox with E-ink: 649 checks, with every
+    question word for word, real mouse clicks, taps and key presses among them, and the app closed and opened again. The version
+    in use failed in more than half of them.
+  * **Everything pressed at random,** in four rounds with 3,309 actions on the finished change, and in many more on the way there: no
+    drawing and no unsaved word went without a yes. In the version in use it took about 30 actions until a drawing was gone.
+  * Each of the 70 protections in the change was taken out by itself: the tests noticed every one.
+  * **Everything that was checked for 31.5 to 31.15 once more:** 215 tests with more than 40,000 checks. Fourteen gave an alarm at
+    first. Ten of them were clean when repeated: five had been held back beside his game, four had no connection to the internet
+    for a moment, and one had been given the wrong older version to compare with. Three do the same in the version in use. The
+    last one measures the time of a start, and says the same with the version in use in both places.
+  * **An independent review** by one who knew only the change and this plan. The five points held, and nothing drawn or typed was lost.
+    It found seven other things. The first was new with this change, the others were so before. All are repaired:
+    * **The date of a new marker.** With the slider outside the time of his markers (a typed date such as 4004 BC), a new area could get
+      the date of his first marker, because the slider went back there as soon as anything was saved or given up. Now it stays where
+      he has set it, whatever is saved or comes in from the other device, until he moves it himself. (Only an import, "Load sample
+      data", "Clear everything" and opening the app again still take it to the first marker.) And a new marker that he gives up
+      changes nothing. This goes a little beyond the plan.
+    * **The way back to a minimised marker** (tablet). While a new marker was being drawn there was none. Now a button "Back to editing
+      ..." is in the yellow bar, and on the other tabs it is where it always was. This goes a little beyond the plan.
+    * **One press of Escape** closed the dialog in front and the picture's panel with it. Now it closes only the one in front.
+    * **Escape on the PC** did nothing in a drawing when a marker had been opened in a narrow window, or with large letters, and the
+      window was then made wide or the letters smaller. And a minimised marker did not come back by itself then. Both work now.
+    * **"Fill from picture" and "Trace from picture"** in the form first asked whether the drawing may go, and then said that there was no
+      picture on the map any more. Now he is told so at once, and the drawing stays.
+    * **His place in the form** (tablet). It jumped to the top when something from the other device came in while it was hidden.
+    * **The app open in two windows.** Closing a new area in the second one, without having touched it, took away the one that had been
+      saved in the first. (Two windows that both save something: still C6.)
+    The same reviewer looked at these repairs twice more. The first one was only half done: "Save", which the question before the
+    drawing advises, still moved the slider. Escape with a list open in a dialog closed both, as it always had. And with the
+    slider held in every step on the map, it stayed behind over an empty map when he was moving a pin and the sample data came in
+    the place of his. All three are repaired too, and tested in the same way.
+  Not checked on the Boox, or with his own data.
+
+  **Taking it back:** by itself. Nothing new is stored.
+
+  **Noticed on the way, not repaired** (the same in the version before):
+  * A drawing that is not finished is gone when the app is closed in the middle of it. Android does that on the Boox. To keep it would
+    be an item of its own.
+  * If he removes a fact while he is drawing for it (the app asks before it removes one), Done says that it is no longer there, and
+    the drawing goes.
+  * Escape and Back close the dialog of "Firm / rough edges…" without asking, and what he has ticked there is gone.
+  * A click in the left list on a marker whose place has an "until" date does not move the slider there when that date is over. Its
+    information opens instead.
+  * On the PC, if the window or the letters were made another size while another tab was in front, the first press on "Edit border" shows
+    neither the yellow bar nor the corners, and the first press on "Firm / rough edges…" does nothing. The second one works.
