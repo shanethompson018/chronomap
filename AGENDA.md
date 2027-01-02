@@ -3290,7 +3290,7 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
       the date of his first marker, because the slider went back there as soon as anything was saved or given up. Now it stays where
       he has set it, whatever is saved or comes in from the other device, until he moves it himself. (Only an import, "Load sample
       data", "Clear everything" and opening the app again still take it to the first marker.) And a new marker that he gives up
-      changes nothing. This goes a little beyond the plan.
+      changes nothing. This goes a little beyond the plan. It is A13 in the report.
     * **The way back to a minimised marker** (tablet). While a new marker was being drawn there was none. Now a button "Back to editing
       ..." is in the yellow bar, and on the other tabs it is where it always was. This goes a little beyond the plan.
     * **One press of Escape** closed the dialog in front and the picture's panel with it. Now it closes only the one in front.
@@ -3316,6 +3316,6 @@ The plans below were told to him in the chat, those of 31.6 and 31.7 only when t
     the drawing goes.
   * Escape and Back close the dialog of "Firm / rough edges…" without asking, and what he has ticked there is gone.
   * A click in the left list on a marker whose place has an "until" date does not move the slider there when that date is over. Its
-    information opens instead.
+    information opens instead. (Goes with A11 in the report.)
   * On the PC, if the window or the letters were made another size while another tab was in front, the first press on "Edit border" shows
     neither the yellow bar nor the corners, and the first press on "Firm / rough edges…" does nothing. The second one works.
